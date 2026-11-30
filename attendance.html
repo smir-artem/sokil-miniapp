@@ -106,7 +106,7 @@
   .cinfo.on { display: block; }
   .cinfo a { color: var(--text); font-weight: 700; }
   .cinfo i { color: var(--hint); }
-  #ptbox, #pabox { margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  #ptbox, #pabox, #pebox { margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
   .gbtns { display: flex; gap: 8px; margin-top: 8px; }
   .gbtns button, .panel .btn {
     flex: 1; border: 1.5px solid currentColor; background: transparent; color: var(--text);
@@ -149,6 +149,7 @@
   <h2>Гості (не члени ГО)</h2>
   <div id="ptbox" style="display:none"><h3>🆕 Записані на ознайомче</h3><div id="ptlist"></div></div>
   <div id="pabox" style="display:none"><h3>🎟 Після ознайомчого — ходять до заяви</h3><div id="palist"></div></div>
+  <div id="pebox" style="display:none"><h3>⏳ Очікують зарахування — прийшли раніше</h3><div id="pelist"></div></div>
   <div id="glist"></div>
   <div class="gbtns">
     <button type="button" id="btnTrial">🆕 Ознайомче (хоче вступати)</button>
@@ -309,10 +310,15 @@
   var pa = Array.isArray(data.pa) ? data.pa : [];
   var paMark = {};
   pa.forEach(function (p) { paMark[p[0]] = p[4] || ""; });
+  // 2.47.0: "pe" — вихованці групи, чия дата зарахування ще попереду: [ID В-, ім'я, рік, пояснення, відмітка "y"/""]
+  var pe = Array.isArray(data.pe) ? data.pe : [];
+  var peMark = {};
+  pe.forEach(function (p) { peMark[p[0]] = p[4] || ""; });
   if (data.gs) {
     document.getElementById("guests").style.display = "";
     (Array.isArray(data.gv) ? data.gv : []).forEach(function (g) {
       if (g[0] === "a") { if (paMark.hasOwnProperty(g[1])) paMark[g[1]] = "y"; return; }  // у блоці «до заяви»
+      if (g[0] === "e") { if (peMark.hasOwnProperty(g[1])) peMark[g[1]] = "y"; return; }  // у блоці «⏳ очікують»
       if (g[0] === "p" && ptGids.indexOf(g[1]) >= 0) return;  // уже є в «Записані на ознайомче»
       guests.push({ k: g[0], id: g[1], name: g[2] });
     });
@@ -374,6 +380,23 @@
       if (cb) box.appendChild(cb[1]);
     });
   }
+  function renderPe() {
+    var box = document.getElementById("pelist");
+    if (!pe.length) return;
+    document.getElementById("pebox").style.display = "";
+    box.innerHTML = "";
+    pe.forEach(function (p) {
+      var row = document.createElement("div"); row.className = "pt";
+      var name = document.createElement("span"); name.className = "name";
+      name.textContent = p[1] + (p[2] ? ", " + p[2] : "");
+      if (p[3]) { var w = document.createElement("span"); w.className = "warn"; w.textContent = p[3]; name.appendChild(w); }
+      var yes = document.createElement("button"); yes.type = "button"; yes.className = "yes" + (peMark[p[0]] === "y" ? " on" : "");
+      yes.textContent = "✅ Прийшов";
+      yes.addEventListener("click", function () { peMark[p[0]] = peMark[p[0]] === "y" ? "" : "y"; renderPe(); render(); haptic(); });
+      row.appendChild(name); row.appendChild(yes); box.appendChild(row);
+    });
+  }
+  function peCame() { return pe.filter(function (p) { return peMark[p[0]] === "y"; }).length; }
   function paCame() { return pa.filter(function (p) { return paMark[p[0]] === "y"; }).length; }
   function el(id) { return document.getElementById(id); }
   function renderGuests() {
@@ -511,7 +534,7 @@
     document.getElementById("all").style.display = c.wait ? "" : "none";
     var nGuests = guests.length + ptCame() + paCame();
     var text = c.wait ? "Відмітьте ще " + c.wait : "Зберегти · присутні " + c.ok + " з " + state.length
-      + (nGuests ? " + гостей " + nGuests : "");
+      + (nGuests ? " + гостей " + nGuests : "") + (peCame() ? " + ⏳ " + peCame() : "");
     if (panelOpen) return;
     var s = document.getElementById("save");
     s.textContent = text; s.style.display = "block"; s.classList.toggle("off", !!c.wait);
@@ -532,7 +555,8 @@
     var msg = { v: 1, t: data.t, a: absent, c: comment };
     if (data.gs) {
       msg.g = guests.filter(function (g) { return g.id; }).map(function (g) { return [g.k, g.id]; })
-        .concat(pa.filter(function (p) { return paMark[p[0]] === "y"; }).map(function (p) { return ["a", p[0]]; }));
+        .concat(pa.filter(function (p) { return paMark[p[0]] === "y"; }).map(function (p) { return ["a", p[0]]; }))
+        .concat(pe.filter(function (p) { return peMark[p[0]] === "y"; }).map(function (p) { return ["e", p[0]]; }));
       msg.gn = guests.filter(function (g) { return !g.id; }).map(function (g) { return [g.k].concat(g.f); });
     }
     if (pt.length) msg.pt = pt.map(function (p) { return [p[0], ptMark[p[0]] || ""]; });
@@ -548,6 +572,7 @@
   renderGuests();
   renderPt();
   renderPa();
+  renderPe();
   render();
 })();
 </script>
