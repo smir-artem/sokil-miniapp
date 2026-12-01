@@ -3,7 +3,8 @@
  * Вставка на сторінку (блок «Власний HTML» / вкладка «Текст»):
  *   <div class="sokil-wc"></div>
  *   <script src="https://smir-artem.github.io/sokil-miniapp/wintercup/wc.js"></script>
- * Необов'язково: data-season="2025-2026" — лише архівний сезон; data-category="2015-2016" — лише одна категорія; data-view="table|matches|scorers|teams" — вкладка за замовчуванням.
+ * Необов'язково: data-season="2025-2026" — лише архівний сезон; data-category="2015-2016" — лише одна категорія; data-view="table|matches|scorers|teams" — вкладка за замовчуванням;
+ * data-view="schedule" — окремий блок «Розклад вікенду» (необов'язково data-day="sat|sun", data-category).
  */
 (function () {
   "use strict";
@@ -37,7 +38,7 @@
     ".swc-day{margin:14px 0 4px;font-weight:600}.swc-fold{cursor:pointer;color:#555;font-weight:500}.swc-day::first-letter{text-transform:uppercase}",
     ".swc-m{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;padding:8px;border:1px solid #e5e5e5;border-radius:8px;margin:4px 0;cursor:pointer;background:#fff}",
     ".swc-m .h{text-align:right}.swc-m .s{min-width:70px;text-align:center;font-weight:700;font-size:17px;background:var(--k);color:var(--y);border-radius:6px;padding:3px 8px}",
-    ".swc-m .s.t{background:var(--g);color:var(--k);font-weight:500;font-size:14px}.swc-m .s.live{background:#c00;color:#fff;font-size:13px}",
+    ".swc-m .s.t{background:var(--g);color:var(--k);font-weight:500;font-size:14px}.swc-m .s.live{background:#2e7d32;color:#fff;font-size:13px}",
     ".swc-meta{grid-column:1/4;font-size:12px;color:var(--m);text-align:center}",
     ".swc-ev{grid-column:1/4;display:none;font-size:13px;border-top:1px dashed #ddd;padding-top:6px}.swc-m.open .swc-ev{display:block}",
     ".swc-ev div{display:grid;grid-template-columns:1fr 40px 1fr;gap:6px}.swc-ev .h{text-align:right}",
@@ -57,6 +58,13 @@
     ".swc-card{max-height:92vh;overflow:auto}.swc-card .car-t{margin-top:8px;font-size:13px}.swc-card .car-t th{font-size:12px}.swc-card .car-t td{padding:4px 3px}.swc-card .car-t .tot td{font-weight:700;background:#fff8c4}.swc-card .swc-ph{aspect-ratio:1/1;max-height:260px}.swc-card .car-t td.l:first-child{white-space:nowrap}.swc-card .b{padding:12px 14px;border-top:4px solid var(--y)}",
     ".swc-card .x{position:absolute;top:6px;right:8px;border:0;background:rgba(0,0,0,.6);color:#fff;border-radius:50%;width:30px;height:30px}",
     ".swc-when{font-weight:400;color:var(--m);font-size:13px;margin-left:6px}.swc-fest{background:#fff8c4;border-radius:8px;padding:8px 12px;margin:10px 0;font-size:14px}.swc-round{font-size:13px;font-weight:600;color:var(--m);margin:10px 0 2px;text-transform:uppercase;letter-spacing:.3px}.swc-note{font-size:12px;color:var(--m);margin:-4px 0 10px}.swc-empty{color:var(--m);padding:16px 0}.swc-foot{font-size:12px;color:var(--m);padding:10px 0}",
+    ".swc-wk-h{background:var(--k);color:var(--y);padding:12px 14px;border-radius:10px 10px 0 0;border-bottom:4px solid var(--y)}.swc-wk-h b{font-size:18px;display:block}.swc-wk-h small{color:#ddd}",
+    ".swc-wm{display:grid;grid-template-columns:62px 1fr 56px 1fr;gap:6px 8px;align-items:center;padding:8px;border:1px solid #e5e5e5;border-radius:8px;margin:4px 0;background:#fff}",
+    ".swc-wm .h{text-align:right}.swc-wm .wt{display:flex;align-items:center;gap:6px;color:var(--m);font-size:12px}",
+    ".swc-wm .wt.big{color:var(--k);font-size:18px;font-weight:700}.swc-wm .wt.big i{display:block;width:3px;height:20px;background:var(--y)}",
+    ".swc-wm .ws{text-align:center;font-weight:700;font-size:15px;background:var(--k);color:var(--y);border-radius:6px;padding:3px 6px}",
+    ".swc-wm .ws.none{background:none;color:var(--m);font-weight:400}.swc-wm .ws.live{background:#2e7d32;color:#fff;font-size:12px;font-weight:600}",
+    ".swc-wm .ws small{display:block;font-weight:400;font-size:11px}.swc-wmeta{grid-column:1/-1;text-align:center;font-size:12px;color:var(--m)}",
     "@media(max-width:560px){.swc{font-size:14px}.swc .hide-s{display:none}.swc-m .s{min-width:56px;font-size:15px}.swc-tabs button{padding:8px 10px}}"
   ].join("\n");
 
@@ -382,6 +390,69 @@
     this.render();
   };
 
+  // ───────────── «Розклад вікенду» (data-view="schedule") ─────────────
+  // Вікенд-блок = середа–вівторок за датою матчу (пн–вт — до минулого вікенду, ср–пт — до наступного).
+  function isoDate(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+  function blockStart(iso) { var d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() - ((d.getDay() + 4) % 7)); return isoDate(d); }
+  function WeekWidget(el) {
+    this.el = el;
+    this.cat = el.getAttribute("data-category") || "";
+    this.fixedCat = !!this.cat;
+    this.day = el.getAttribute("data-day") || "";  // sat | sun — лише субота чи неділя
+    var self = this;
+    el.addEventListener("click", function (e) {
+      var t = e.target.closest ? e.target.closest("[data-wcat]") : null;
+      if (!t || !el.contains(t)) return;
+      self.cat = t.getAttribute("data-wcat");
+      self.render();
+    });
+  }
+  WeekWidget.prototype.render = function () {
+    var d = DATA = CUR, self = this, all = [];
+    d.categories.forEach(function (c) {
+      c.matches.forEach(function (m) { if (m.date) all.push({ m: m, cat: c.name }); });
+    });
+    if (this.day) all = all.filter(function (x) { return new Date(x.m.date + "T12:00:00").getDay() === (self.day === "sun" ? 0 : 6); });
+    var h = '<div class="swc"><div class="swc-wk-h"><b>Розклад вікенду</b>';
+    if (!all.length) { this.el.innerHTML = h + '<small>' + esc(d.name || "Sokil Winter Cup") + '</small></div><div class="swc-empty">Розклад матчів ще не опубліковано.</div></div>'; return; }
+    var blocks = {};
+    all.forEach(function (x) { var k = blockStart(x.m.date); (blocks[k] = blocks[k] || []).push(x); });
+    var keys = Object.keys(blocks).sort(), tb = blockStart(isoDate(new Date()));
+    var key = blocks[tb] ? tb : (keys.filter(function (k) { return k > tb; })[0] || keys[keys.length - 1]);
+    var list = blocks[key], dates = list.map(function (x) { return x.m.date; }).sort();
+    var d1 = dates[0], d2 = dates[dates.length - 1];
+    var when = d1 === d2 ? shortDay(d1) : d1.slice(0, 7) === d2.slice(0, 7) ? +d1.slice(8) + "–" + shortDay(d2) : shortDay(d1) + " – " + shortDay(d2);
+    h += "<small>" + esc(when + " " + d2.slice(0, 4)) + " · оновлюється автоматично</small></div>";
+    var cats = [];
+    list.forEach(function (x) { if (cats.indexOf(x.cat) < 0) cats.push(x.cat); });
+    var order = d.categories.map(function (c) { return c.name; });
+    cats.sort(function (a, b) { return order.indexOf(a) - order.indexOf(b); });
+    if (!this.fixedCat && cats.length > 1) {
+      h += '<div class="swc-cats"><button data-wcat=""' + (!this.cat ? ' class="on"' : "") + ">Усі</button>" +
+        cats.map(function (c) { return '<button data-wcat="' + esc(c) + '"' + (c === self.cat ? ' class="on"' : "") + ">" + esc(c) + "</button>"; }).join("") + "</div>";
+    }
+    var shown = list.filter(function (x) { return !self.cat || x.cat === self.cat; });
+    if (!shown.length) h += '<div class="swc-empty">У цій категорії матчів немає.</div>';
+    shown.sort(function (a, b) { return (a.m.date + " " + (a.m.time || "99:99") + a.m.id) < (b.m.date + " " + (b.m.time || "99:99") + b.m.id) ? -1 : 1; });
+    var last = null;
+    shown.forEach(function (x) {
+      var m = x.m;
+      if (m.date !== last) { h += '<div class="swc-day">' + esc(dayTitle(m.date)) + "</div>"; last = m.date; }
+      var played = m.status === "played", live = m.status === "live", time = esc(m.time || "—");
+      var left = played || live ? '<div class="wt">' + time + "</div>" : '<div class="wt big"><i></i>' + time + "</div>";
+      var mid = played ? '<div class="ws">' + esc(m.score) + (m.pens ? "<small>пен. " + esc(m.pens) + "</small>" : "") + "</div>"
+        : live ? '<div class="ws live">триває</div>' : '<div class="ws none">–</div>';
+      var meta = [x.cat];
+      if (m.tour != null) meta.push(m.tour + " тур");
+      if (m.stage) meta.push(m.stage);
+      if (m.tech) meta.push(m.tech);
+      h += '<div class="swc-wm">' + left + '<div class="h">' + esc(team(m.home).name) + "</div>" + mid + "<div>" + esc(team(m.away).name) +
+        '</div><div class="swc-wmeta">' + esc(meta.join(" · ")) + "</div></div>";
+    });
+    h += '<div class="swc-foot">' + (d.updated ? "Останні зміни: " + esc(d.updated) + ". " : "") + "Дані — система турніру Sokil Winter Cup.</div></div>";
+    this.el.innerHTML = h;
+  };
+
   function start() {
     if (!document.getElementById("swc-css")) {
       var st = document.createElement("style");
@@ -391,13 +462,19 @@
     }
     var els = [].slice.call(document.querySelectorAll(".sokil-wc"));
     if (!els.length) return;
-    var ws = els.map(function (el) { el.innerHTML = '<div class="swc"><div class="swc-empty">Завантаження…</div></div>'; return new Widget(el); });
-    function draw() { ws.forEach(function (w) { w.render(); }); }
+    var weeks = [];
+    var ws = els.filter(function (el) { return el.getAttribute("data-view") !== "schedule" || (weeks.push(new WeekWidget(el)), false); })
+      .map(function (el) { el.innerHTML = '<div class="swc"><div class="swc-empty">Завантаження…</div></div>'; return new Widget(el); });
+    weeks.forEach(function (w) { w.el.innerHTML = '<div class="swc"><div class="swc-empty">Завантаження…</div></div>'; });
+    function draw() { ws.forEach(function (w) { w.render(); }); weeks.forEach(function (w) { w.render(); }); }
     load().then(function () {
       return Promise.all(ws.map(function (w) { return w.season ? loadSeason(w.season).then(function (d) { w.ds = d === CUR ? null : d; }) : null; }));
     }).then(draw).catch(function () {
       els.forEach(function (el) { el.innerHTML = '<div class="swc"><div class="swc-empty">Не вдалося завантажити дані турніру. Спробуйте оновити сторінку.</div></div>'; });
     });
+    if (weeks.length) setInterval(function () {  // розклад вікенду — раз на хвилину
+      load(true).then(function () { weeks.forEach(function (w) { w.render(); }); }).catch(function () {});
+    }, 60000);
     setInterval(function () {  // оновлення раз на 2 хвилини, якщо відкрито не картку гравця
       if (document.querySelector(".swc-modal")) return;
       load(true).then(function () { ws.forEach(function (w) { if (!w.ds && !w.el.querySelector(".swc-m.open")) w.render(); }); }).catch(function () {});
