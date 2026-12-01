@@ -9,7 +9,7 @@
   "use strict";
   var me = document.currentScript;
   var BASE = (me && me.src ? me.src : "").replace(/[^\/]*(\?.*)?$/, "");
-  var DATA = null, CUR = null, ARCH = {}, SEASONS = [], LOADING = null;
+  var FOLD = false, DATA = null, CUR = null, ARCH = {}, SEASONS = [], LOADING = null;
   var VIEWS = [["table", "Турнір"], ["matches", "Матчі"], ["scorers", "Бомбардири"], ["teams", "Команди"]];
   var MONTHS = ["січня", "лютого", "березня", "квітня", "травня", "червня", "липня", "серпня", "вересня", "жовтня", "листопада", "грудня"];
   var DAYS = ["неділя", "понеділок", "вівторок", "середа", "четвер", "пʼятниця", "субота"];
@@ -34,7 +34,7 @@
     ".swc td.pts{font-weight:700;background:#fff8c4!important}",
     ".swc .lg{width:22px;height:22px;object-fit:contain;vertical-align:middle;margin-right:6px}",
     ".swc .lnk{color:var(--k);text-decoration:none;border-bottom:1px dotted #999;cursor:pointer}",
-    ".swc-day{margin:14px 0 4px;font-weight:600}.swc-day::first-letter{text-transform:uppercase}",
+    ".swc-day{margin:14px 0 4px;font-weight:600}.swc-fold{cursor:pointer;color:#555;font-weight:500}.swc-day::first-letter{text-transform:uppercase}",
     ".swc-m{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;padding:8px;border:1px solid #e5e5e5;border-radius:8px;margin:4px 0;cursor:pointer;background:#fff}",
     ".swc-m .h{text-align:right}.swc-m .s{min-width:70px;text-align:center;font-weight:700;font-size:17px;background:var(--k);color:var(--y);border-radius:6px;padding:3px 8px}",
     ".swc-m .s.t{background:var(--g);color:var(--k);font-weight:500;font-size:14px}.swc-m .s.live{background:#c00;color:#fff;font-size:13px}",
@@ -213,14 +213,28 @@
       if (!by[k]) { by[k] = []; keys.push(k); }
       by[k].push(m);
     });
-    return keys.map(function (k) {
+    function block(k) {
       var list = by[k], dates = list.map(function (m) { return m.date; }).filter(Boolean).sort();
       var d1 = dates[0], d2 = dates[dates.length - 1];
       var when = !d1 ? "" : d1 === d2 ? shortDay(d1) : d1.slice(0, 7) === d2.slice(0, 7) ? +d1.slice(8) + "–" + shortDay(d2) : shortDay(d1) + " – " + shortDay(d2);
       var title = k[0] === "t" ? list[0].tour + " тур" : k[0] === "s" ? list[0].stage : dayTitle(list[0].date);
       return '<div class="swc-day">' + esc(title) + (k[0] !== "d" && when ? ' <span class="swc-when">' + esc(when) + "</span>" : "") + "</div>" +
         list.map(function (m) { return matchRow(m, k[0] === "d" ? "" : "tour"); }).join("");
-    }).join("");
+    }
+    // Поточний сезон: зверху актуальний тур (перший із не зіграними матчами), далі наступні за зростанням,
+    // завершені тури внизу згорнутим розділом (найсвіжіший першим). Усередині туру — за часом. Архіви — як були.
+    if (DATA && DATA.archive) return keys.map(block).join("");
+    keys.forEach(function (k) {
+      by[k].sort(function (a, b) { return ((a.date || "") + " " + (a.time || "")) < ((b.date || "") + " " + (b.time || "")) ? -1 : 1; });
+    });
+    var done = function (k) { return by[k].every(function (m) { return m.status === "played"; }); };
+    var open = keys.filter(function (k) { return !done(k); }), fin = keys.filter(done).reverse();
+    if (!open.length && fin.length) open = [fin.shift()];
+    var out2 = open.map(block).join("");
+    if (fin.length) {
+      out2 += '<div class="swc-day swc-fold" data-fold="1">' + (FOLD ? "▾" : "▸") + " Завершені тури · " + fin.length + "</div>" + (FOLD ? fin.map(block).join("") : "");
+    }
+    return out2;
   }
 
   function viewScorers(c) {
@@ -349,7 +363,7 @@
     this.el.innerHTML = h;
   };
   Widget.prototype.click = function (e) {
-    var t = e.target.closest ? e.target.closest("[data-season],[data-phase],[data-cat],[data-view],[data-team],[data-player],[data-back],.swc-m") : null;
+    var t = e.target.closest ? e.target.closest("[data-season],[data-phase],[data-cat],[data-view],[data-team],[data-player],[data-back],[data-fold],.swc-m") : null;
     if (!t || !this.el.contains(t)) return;
     DATA = this.ds || CUR;
     if (t.hasAttribute("data-player")) { showPlayer(t.getAttribute("data-player")); e.stopPropagation(); return; }
@@ -358,7 +372,8 @@
       loadSeason(s).then(function (d) { self.season = s; self.ds = s ? d : null; self.team = ""; self.phase = ""; self.render(); });
       return;
     }
-    if (t.hasAttribute("data-phase")) { this.phase = t.getAttribute("data-phase"); }
+    if (t.hasAttribute("data-fold")) { FOLD = !FOLD; }
+    else if (t.hasAttribute("data-phase")) { this.phase = t.getAttribute("data-phase"); }
     else if (t.hasAttribute("data-cat")) { this.cat = t.getAttribute("data-cat"); this.team = ""; this.phase = ""; }
     else if (t.hasAttribute("data-view")) { this.view = t.getAttribute("data-view"); this.team = ""; }
     else if (t.hasAttribute("data-team")) { this.team = t.getAttribute("data-team"); }
