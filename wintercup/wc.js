@@ -60,19 +60,19 @@
     ".swc-card .x{position:absolute;top:6px;right:8px;border:0;background:rgba(0,0,0,.6);color:#fff;border-radius:50%;width:30px;height:30px}",
     ".swc-when{font-weight:400;color:var(--m);font-size:13px;margin-left:6px}.swc-fest{background:#fff8c4;border-radius:8px;padding:8px 12px;margin:10px 0;font-size:14px}.swc-round{font-size:13px;font-weight:600;color:var(--m);margin:10px 0 2px;text-transform:uppercase;letter-spacing:.3px}.swc-note{font-size:12px;color:var(--m);margin:-4px 0 10px}.swc-empty{color:var(--m);padding:16px 0}.swc-foot{font-size:12px;color:var(--m);padding:10px 0}",
     ".swc-wk-h{background:var(--k);color:var(--y);padding:12px 14px;border-radius:10px 10px 0 0;border-bottom:4px solid var(--y)}.swc-wk-h b{font-size:14px;font-weight:600;color:#fff;display:block}.swc-wk-h small{color:#ddd}.swc-wk-t{display:block;font-size:19px;font-weight:800;color:var(--y);margin-bottom:3px;line-height:1.2}.swc-wkday{color:#000;font-weight:800;font-size:16px}",
-    ".swc-wm{display:grid;grid-template-columns:70px 1fr 56px 1fr;gap:6px 8px;align-items:center;padding:8px;border:1px solid #e5e5e5;border-radius:8px;margin:4px 0;background:#fff}",
-    ".swc-wm .h{text-align:right}.swc-wm .wt{display:flex;align-items:center;gap:6px;color:var(--m);font-size:12px}",
-    ".swc-wm .wt.big{color:var(--k);font-size:18px;font-weight:700}.swc-wm .wt.big i{flex:none;display:block;width:3px;height:20px;background:var(--y)}",
-    ".swc-wm .ws{text-align:center;font-weight:700;font-size:15px;background:var(--k);color:var(--y);border-radius:6px;padding:3px 6px}",
-    ".swc-wm .ws.none{background:none;color:var(--m);font-weight:400}.swc-wm .ws.live{background:#2e7d32;color:#fff;font-size:12px;font-weight:600}",
-    ".swc-wm .ws small{display:block;font-weight:400;font-size:11px}.swc-wmeta{grid-column:1/-1;text-align:center;font-size:12px;color:var(--m)}",
+    ".swc-wm{display:grid;grid-template-columns:78px minmax(0,1fr) 56px 215px;gap:0 10px;align-items:center;padding:8px 4px;border-bottom:1px solid #e5e5e5;background:none}",
+    ".swc-wm .wt{display:flex;align-items:center;gap:6px;color:var(--m);font-size:13px}.swc-wm .n{font-size:15px;line-height:1.3}.swc-wm .n .d{color:var(--m);padding:0 6px}",
+    ".swc-wm .wt.big{color:var(--k);font-size:19px;font-weight:800}.swc-wm .wt.big i{flex:none;display:block;width:3px;height:20px;background:var(--y)}",
+    ".swc-wm .ws{text-align:center;font-weight:700;font-size:14px;background:var(--k);color:var(--y);border-radius:6px;padding:2px 6px}",
+    ".swc-wm .ws.none{background:none;color:var(--m);font-weight:400}.swc-wm .ws.live{background:#2e7d32;color:#fff;font-size:11px;font-weight:600}",
+    ".swc-wm .ws small{display:block;font-weight:400;font-size:10px}.swc-wmeta{grid-column:1/-1;text-align:center;font-size:12px;color:var(--m)}.swc-wm .swc-wmeta{grid-column:auto;text-align:right;white-space:nowrap}",
     ".swc-side{max-width:340px;font-size:13px}.swc-side .swc-wk-h{padding:9px 12px;border-radius:10px 10px 0 0}.swc-side .swc-wk-h b{font-size:13px}.swc-side .swc-wk-t{font-size:16px}.swc-side .swc-day{margin:0;padding:8px 12px 3px;font-size:12px;color:var(--m)}.swc-side .swc-wkday{font-size:14px;color:#000}",
     ".swc-sm{display:grid;grid-template-columns:62px 1fr 42px;gap:2px 8px;align-items:center;padding:6px 12px;border-bottom:1px solid #eee}",
     ".swc-sm .wt{display:flex;align-items:center;gap:5px;color:var(--m);font-size:11px}.swc-sm .wt.big{color:var(--k);font-size:16px;font-weight:700}.swc-sm .wt.big i{flex:none;display:block;width:3px;height:16px;background:var(--y)}",
     ".swc-sm .n{line-height:1.3;font-size:13px}.swc-sm .ws{text-align:center;font-weight:700;font-size:12px;background:var(--k);color:var(--y);border-radius:5px;padding:2px 0}",
     ".swc-sm .ws.none{background:none;color:var(--m);font-weight:400}.swc-sm .ws.live{background:#2e7d32;color:#fff;font-size:10px;font-weight:600}.swc-sm .ws small{display:block;font-weight:400;font-size:10px}",
     ".swc-sm .swc-wmeta{grid-column:2/4;text-align:left;font-size:11px}.swc-more{padding:9px 12px;text-align:center;font-size:13px}.swc-more a{color:var(--k);text-decoration:underline}",
-    "@media(max-width:560px){.swc{font-size:14px}.swc .hide-s{display:none}.swc-m .s{min-width:56px;font-size:15px}.swc-tabs button{padding:8px 10px}}"
+    "@media(max-width:560px){.swc{font-size:14px}.swc .hide-s{display:none}.swc-wm{grid-template-columns:62px minmax(0,1fr) 54px;padding:7px 2px}.swc-wm .n span{display:block}.swc-wm .n .d{display:none}.swc-wm .n{font-size:14px}.swc-wm .wt.big{font-size:17px}.swc-wm .swc-wmeta{grid-column:2/4;text-align:left;font-size:11px;white-space:normal}.swc-wkday{font-size:15px}.swc-m .s{min-width:56px;font-size:15px}.swc-tabs button{padding:8px 10px}}"
   ].join("\n");
 
   function esc(s) {
@@ -461,8 +461,8 @@
           '<div class="swc-wmeta">' + esc(meta.join(" · ")) + "</div></div>";
         return;
       }
-      h += '<div class="swc-wm">' + left + '<div class="h">' + esc(team(m.home).name) + "</div>" + mid + "<div>" + esc(team(m.away).name) +
-        '</div><div class="swc-wmeta">' + esc(meta.join(" · ")) + "</div></div>";
+      h += '<div class="swc-wm">' + left + '<div class="n"><span>' + esc(team(m.home).name) + '</span><span class="d"> — </span><span>' + esc(team(m.away).name) +
+        "</span></div>" + mid + '<div class="swc-wmeta">' + esc(meta.join(" · ")) + "</div></div>";
     });
     if (this.side) h += (this.link ? '<div class="swc-more"><a href="' + esc(this.link) + '">Увесь розклад</a></div>' : "") + "</div>";
     else h += '<div class="swc-foot">' + (d.updated ? "Останні зміни: " + esc(d.updated) + ". " : "") + "Дані — система турніру Sokil Winter Cup.</div></div>";
