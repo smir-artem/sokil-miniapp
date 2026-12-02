@@ -59,14 +59,14 @@
     ".swc-card{max-height:92vh;overflow:auto}.swc-card .car-t{margin-top:8px;font-size:13px}.swc-card .car-t th{font-size:12px}.swc-card .car-t td{padding:4px 3px}.swc-card .car-t .tot td{font-weight:700;background:#fff8c4}.swc-card .swc-ph{aspect-ratio:1/1;max-height:260px}.swc-card .car-t td.l:first-child{white-space:nowrap}.swc-card .b{padding:12px 14px;border-top:4px solid var(--y)}",
     ".swc-card .x{position:absolute;top:6px;right:8px;border:0;background:rgba(0,0,0,.6);color:#fff;border-radius:50%;width:30px;height:30px}",
     ".swc-when{font-weight:400;color:var(--m);font-size:13px;margin-left:6px}.swc-fest{background:#fff8c4;border-radius:8px;padding:8px 12px;margin:10px 0;font-size:14px}.swc-round{font-size:13px;font-weight:600;color:var(--m);margin:10px 0 2px;text-transform:uppercase;letter-spacing:.3px}.swc-note{font-size:12px;color:var(--m);margin:-4px 0 10px}.swc-empty{color:var(--m);padding:16px 0}.swc-foot{font-size:12px;color:var(--m);padding:10px 0}",
-    ".swc-wk-h{background:var(--k);color:var(--y);padding:12px 14px;border-radius:10px 10px 0 0;border-bottom:4px solid var(--y)}.swc-wk-h b{font-size:18px;display:block}.swc-wk-h small{color:#ddd}.swc-wk-t{display:block;font-size:11px;font-weight:700;color:#fff;margin-bottom:3px;letter-spacing:.02em}",
+    ".swc-wk-h{background:var(--k);color:var(--y);padding:12px 14px;border-radius:10px 10px 0 0;border-bottom:4px solid var(--y)}.swc-wk-h b{font-size:14px;font-weight:600;color:#fff;display:block}.swc-wk-h small{color:#ddd}.swc-wk-t{display:block;font-size:19px;font-weight:800;color:var(--y);margin-bottom:3px;line-height:1.2}.swc-wkday{color:#000;font-weight:800;font-size:16px}",
     ".swc-wm{display:grid;grid-template-columns:70px 1fr 56px 1fr;gap:6px 8px;align-items:center;padding:8px;border:1px solid #e5e5e5;border-radius:8px;margin:4px 0;background:#fff}",
     ".swc-wm .h{text-align:right}.swc-wm .wt{display:flex;align-items:center;gap:6px;color:var(--m);font-size:12px}",
     ".swc-wm .wt.big{color:var(--k);font-size:18px;font-weight:700}.swc-wm .wt.big i{flex:none;display:block;width:3px;height:20px;background:var(--y)}",
     ".swc-wm .ws{text-align:center;font-weight:700;font-size:15px;background:var(--k);color:var(--y);border-radius:6px;padding:3px 6px}",
     ".swc-wm .ws.none{background:none;color:var(--m);font-weight:400}.swc-wm .ws.live{background:#2e7d32;color:#fff;font-size:12px;font-weight:600}",
     ".swc-wm .ws small{display:block;font-weight:400;font-size:11px}.swc-wmeta{grid-column:1/-1;text-align:center;font-size:12px;color:var(--m)}",
-    ".swc-side{max-width:340px;font-size:13px}.swc-side .swc-wk-h{padding:9px 12px;border-radius:10px 10px 0 0}.swc-side .swc-wk-h b{font-size:15px}.swc-side .swc-day{margin:0;padding:8px 12px 3px;font-size:12px;color:var(--m)}",
+    ".swc-side{max-width:340px;font-size:13px}.swc-side .swc-wk-h{padding:9px 12px;border-radius:10px 10px 0 0}.swc-side .swc-wk-h b{font-size:13px}.swc-side .swc-wk-t{font-size:16px}.swc-side .swc-day{margin:0;padding:8px 12px 3px;font-size:12px;color:var(--m)}.swc-side .swc-wkday{font-size:14px;color:#000}",
     ".swc-sm{display:grid;grid-template-columns:62px 1fr 42px;gap:2px 8px;align-items:center;padding:6px 12px;border-bottom:1px solid #eee}",
     ".swc-sm .wt{display:flex;align-items:center;gap:5px;color:var(--m);font-size:11px}.swc-sm .wt.big{color:var(--k);font-size:16px;font-weight:700}.swc-sm .wt.big i{flex:none;display:block;width:3px;height:16px;background:var(--y)}",
     ".swc-sm .n{line-height:1.3;font-size:13px}.swc-sm .ws{text-align:center;font-weight:700;font-size:12px;background:var(--k);color:var(--y);border-radius:5px;padding:2px 0}",
@@ -447,7 +447,7 @@
     var last = null;
     shown.forEach(function (x) {
       var m = x.m;
-      if (m.date !== last) { h += '<div class="swc-day">' + esc(dayTitle(m.date)) + "</div>"; last = m.date; }
+      if (m.date !== last) { h += '<div class="swc-day swc-wkday">' + esc(dayTitle(m.date)) + "</div>"; last = m.date; }
       var played = m.status === "played", live = m.status === "live", time = esc(m.time || "—");
       var left = played || live ? '<div class="wt">' + time + "</div>" : '<div class="wt big"><i></i>' + time + "</div>";
       var mid = played ? '<div class="ws">' + esc(m.score) + (m.pens ? "<small>пен. " + esc(m.pens) + "</small>" : "") + "</div>"
