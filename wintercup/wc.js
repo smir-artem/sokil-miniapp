@@ -59,7 +59,7 @@
     ".swc-card{max-height:92vh;overflow:auto}.swc-card .car-t{margin-top:8px;font-size:13px}.swc-card .car-t th{font-size:12px}.swc-card .car-t td{padding:4px 3px}.swc-card .car-t .tot td{font-weight:700;background:#fff8c4}.swc-card .swc-ph{aspect-ratio:1/1;max-height:260px}.swc-card .car-t td.l:first-child{white-space:nowrap}.swc-card .b{padding:12px 14px;border-top:4px solid var(--y)}",
     ".swc-card .x{position:absolute;top:6px;right:8px;border:0;background:rgba(0,0,0,.6);color:#fff;border-radius:50%;width:30px;height:30px}",
     ".swc-when{font-weight:400;color:var(--m);font-size:13px;margin-left:6px}.swc-fest{background:#fff8c4;border-radius:8px;padding:8px 12px;margin:10px 0;font-size:14px}.swc-round{font-size:13px;font-weight:600;color:var(--m);margin:10px 0 2px;text-transform:uppercase;letter-spacing:.3px}.swc-note{font-size:12px;color:var(--m);margin:-4px 0 10px}.swc-empty{color:var(--m);padding:16px 0}.swc-foot{font-size:12px;color:var(--m);padding:10px 0}",
-    ".swc-wk-h{background:var(--k);color:var(--y);padding:12px 14px;border-radius:10px 10px 0 0;border-bottom:4px solid var(--y)}.swc-wk-h b{font-size:18px;display:block}.swc-wk-h small{color:#ddd}",
+    ".swc-wk-h{background:var(--k);color:var(--y);padding:12px 14px;border-radius:10px 10px 0 0;border-bottom:4px solid var(--y)}.swc-wk-h b{font-size:18px;display:block}.swc-wk-h small{color:#ddd}.swc-wk-t{display:block;font-size:11px;font-weight:700;color:#fff;margin-bottom:3px;letter-spacing:.02em}",
     ".swc-wm{display:grid;grid-template-columns:70px 1fr 56px 1fr;gap:6px 8px;align-items:center;padding:8px;border:1px solid #e5e5e5;border-radius:8px;margin:4px 0;background:#fff}",
     ".swc-wm .h{text-align:right}.swc-wm .wt{display:flex;align-items:center;gap:6px;color:var(--m);font-size:12px}",
     ".swc-wm .wt.big{color:var(--k);font-size:18px;font-weight:700}.swc-wm .wt.big i{flex:none;display:block;width:3px;height:20px;background:var(--y)}",
@@ -422,7 +422,8 @@
       c.matches.forEach(function (m) { if (m.date) all.push({ m: m, cat: c.name }); });
     });
     if (this.day) all = all.filter(function (x) { return new Date(x.m.date + "T12:00:00").getDay() === (self.day === "sun" ? 0 : 6); });
-    var h = '<div class="swc' + (this.side ? " swc-side" : "") + '"><div class="swc-wk-h"><b>' + (this.side ? "Матчі вікенду" : "Розклад вікенду") + "</b>";
+    var ttl = ((d.name || "Sokil Winter Cup") + " " + (d.season || "")).trim();
+    var h = '<div class="swc' + (this.side ? " swc-side" : "") + '"><div class="swc-wk-h"><span class="swc-wk-t">' + esc(ttl) + "</span><b>" + (this.side ? "Матчі вікенду" : "Розклад вікенду") + "</b>";
     if (!all.length) { this.el.innerHTML = h + '<small>' + esc(d.name || "Sokil Winter Cup") + '</small></div><div class="swc-empty">Розклад матчів ще не опубліковано.</div></div>'; return; }
     var blocks = {};
     all.forEach(function (x) { var k = blockStart(x.m.date); (blocks[k] = blocks[k] || []).push(x); });
