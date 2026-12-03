@@ -39,7 +39,7 @@
     ".swc-day{margin:14px 0 4px;font-weight:600}.swc-fold{cursor:pointer;color:#555;font-weight:500}.swc-day::first-letter{text-transform:uppercase}",
     ".swc-m{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;padding:8px;border:1px solid #e5e5e5;border-radius:8px;margin:4px 0;cursor:pointer;background:#fff}",
     ".swc-m .h{text-align:right}.swc-m .s{min-width:70px;text-align:center;font-weight:700;font-size:17px;background:var(--k);color:var(--y);border-radius:6px;padding:3px 8px}",
-    ".swc-m .s.t{background:var(--g);color:var(--k);font-weight:500;font-size:14px}.swc-m .s.live{background:#2e7d32;color:#fff;font-size:13px}",
+    ".swc-m .s.t{background:var(--g);color:var(--k);font-weight:500;font-size:14px}.swc-m .s.none{background:none;color:var(--m);font-weight:400}.swc-m .s.live{background:#2e7d32;color:#fff;font-size:13px}",
     ".swc-meta{grid-column:1/4;font-size:12px;color:var(--m);text-align:center}",
     ".swc-ev{grid-column:1/4;display:none;font-size:13px;border-top:1px dashed #ddd;padding-top:6px}.swc-m.open .swc-ev{display:block}",
     ".swc-ev div{display:grid;grid-template-columns:1fr 40px 1fr;gap:6px}.swc-ev .h{text-align:right}",
@@ -187,11 +187,11 @@
     var s, cls = "s";
     if (m.status === "played") s = esc(m.score) + (m.pens ? '<div style="font-size:11px;font-weight:400">пен. ' + esc(m.pens) + "</div>" : "");
     else if (m.status === "live") { s = "триває"; cls += " live"; }
-    else { s = esc(m.time || "—"); cls += " t"; }
+    else { s = "–"; cls += " none"; }   // ще не зіграно: прочерк (час — у підписі), як у віджеті розкладу
     var meta = [];
     if (m.stage && !inRound) meta.push(esc(m.stage));
     if (mode && m.date) meta.push(esc(dayTitle(m.date)) + (m.time && (mode === "tour" || mode === "round") ? ", " + esc(m.time) : ""));
-    if (m.status === "played" && m.time && !mode) meta.push(esc(m.time));
+    if (m.time && !mode) meta.push(esc(m.time));
     if (m.status === "played" && !m.approved) meta.push('<span class="swc-badge">протокол на погодженні</span>');
     if (m.tech) meta.push(esc(m.tech));
     var ev = "";
