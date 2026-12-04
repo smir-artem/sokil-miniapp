@@ -1059,7 +1059,7 @@ if (LIVE) {
       const ks = src.filter(k => (!grp || k.g === grp || k.extra.includes(grp)) && (!prob || PROB.includes(k.att)) && hit(k.name, k.id, ""))
         .sort((a, b) => prob ? PROB.indexOf(a.att) - PROB.indexOf(b.att) || a.name.localeCompare(b.name, "uk") : a.name.localeCompare(b.name, "uk"));
       list += ks.map(k => `<button class="row ${sel === "k:" + k.id ? "sel" : ""} ${k.debt > 0 ? "debt" : ""}" data-sel="k:${esc(k.id)}">
-        <div class="t"><b>${PROB.includes(k.att) ? ATT[k.att][0] + " " : ""}${esc(k.name)}</b><span class="r">${esc(k.id)}</span></div>
+        <div class="t"><b>${PROB.includes(k.att) ? ATT[k.att][0] + " " : ""}${esc(k.name)}</b><span class="r">${(memBy(k.member) || {}).tg ? "📱" : "📵"} ${esc(k.id)}</span></div>
         <div class="s">${PROB.includes(k.att) && prob ? esc(k.attNote) + " · " : ""}${esc(k.g || "без групи")}${k.state !== "active" && tab !== "left" ? " · " + (KST[k.state] || [k.status])[0] : ""}${tab === "left" && k.leave ? " · вибув " + esc(k.leave) : ""}${k.debt > 0 ? ` · <b class="debtv">💳 борг ${fmt(k.debt)}</b>` : k.debt < 0 ? " · переплата " + fmt(-k.debt) : ""}</div></button>`).join("")
         || `<div class="empty"><b>🔍</b>Нікого не знайдено</div>`;
     }
