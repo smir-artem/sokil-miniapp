@@ -403,8 +403,14 @@ function go(sec, sel) { st.sec = sec; if (sel !== undefined) st.sel[sec] = sel; 
 function render() {
   renderNav();
   const s = SECTIONS.find(x => x[0] === st.sec); $("#title").textContent = s[2];
-  const c = $("#content"); c.className = "content"; c.scrollTop = 0;
+  const c = $("#content");
+  // 2.57.1: відкриття картки не скидає список угору — той самий розділ, вкладка й пошук → прокрутка списку лишається
+  const key = st.sec + "|" + JSON.stringify(st.tab) + "|" + (st.q || ""), old = c.querySelector(".pane.list");
+  const keep = old && render.key === key ? old.scrollTop : 0;
+  render.key = key;
+  c.className = "content"; c.scrollTop = 0;
   (VIEWS[st.sec] || (() => c.innerHTML = ""))(c);
+  const nl = c.querySelector(".pane.list"); if (nl && keep) nl.scrollTop = keep;
   if (LIVE && !["inbox", "settings", "members"].includes(st.sec))  // 2.33.0: решта розділів — поки демо (2.56.0: 📋 Склад ГО — справжні)
     c.insertAdjacentHTML("afterbegin", `<div class="card" style="border-left:4px solid #FFEC02;margin-bottom:12px;grid-column:1/-1">🧪 <b>Демо-дані.</b> Цей розділ підключимо до справжніх даних згодом. Справжні дані зараз — у «📥 Скринька» і «📋 Склад ГО».</div>`);
   setHash();
