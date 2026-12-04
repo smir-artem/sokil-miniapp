@@ -64,6 +64,7 @@ a{color:inherit}
 .pane.list{border-right:1px solid var(--line);background:var(--panel)}
 .pane.detail{padding:20px 24px 40px}
 .btn.mback{display:none}
+.btn.dclose{float:right;margin:0 0 6px 10px}
 /* ── елементи ── */
 .tabs{display:flex;gap:6px;flex-wrap:wrap;padding:12px 14px 6px}
 .tab{all:unset;cursor:pointer;padding:6px 12px;border-radius:20px;border:1px solid var(--line);font-weight:600;font-size:12.5px;background:var(--card)}
@@ -176,6 +177,7 @@ pre.out{background:var(--card2);border:1px solid var(--line);border-radius:10px;
   .content.split.has-sel .pane.list{display:none}
   .content.split:not(.has-sel) .pane.detail{display:none}
   .btn.mback{display:inline-flex;margin-bottom:10px}
+  .btn.dclose{display:none}
   .g3,.g4{grid-template-columns:repeat(2,minmax(0,1fr))}
   .g2{grid-template-columns:1fr}
   .pane.detail{padding:14px}
@@ -394,7 +396,8 @@ function renderNav() {
     if (id === "newcomers" && c.newcomers) n = `<span class="cnt">${c.newcomers}</span>`;
     return `<button data-sec="${id}" class="${st.sec === id ? "on" : ""}"><span class="ic">${ic}</span>${t}${n}</button>`;
   }).join("");
-  $("#nav").querySelectorAll("button").forEach(b => b.onclick = () => go(b.dataset.sec));
+  // 2.57.0: пункт меню — розділ з початку (без відкритої картки); вкладки й пошук лишаються
+  $("#nav").querySelectorAll("button").forEach(b => b.onclick = () => { st.sel[b.dataset.sec] = null; go(b.dataset.sec); });
 }
 function go(sec, sel) { st.sec = sec; if (sel !== undefined) st.sel[sec] = sel; render(); }
 function render() {
@@ -408,8 +411,9 @@ function render() {
 }
 function split(c, listHtml, detailHtml, hasSel) {
   c.className = "content split" + (hasSel ? " has-sel" : "");
-  c.innerHTML = `<div class="pane list">${listHtml}</div><div class="pane detail">${hasSel ? `<button class="btn sm mback" id="mback">← До списку</button>` : ""}${detailHtml}</div>`;
-  const mb = c.querySelector("#mback"); if (mb) mb.onclick = () => { st.sel[st.sec] = null; render(); };
+  // 2.57.0: «✖ Закрити» — на комп'ютері картку можна закрити (праворуч знову стартова сторінка розділу)
+  c.innerHTML = `<div class="pane list">${listHtml}</div><div class="pane detail">${hasSel ? `<button class="btn sm mback" id="mback">← До списку</button><button class="btn sm dclose" id="dclose">✖ Закрити</button>` : ""}${detailHtml}</div>`;
+  c.querySelectorAll("#mback,#dclose").forEach(mb => mb.onclick = () => { st.sel[st.sec] = null; render(); });
 }
 
 /* ═══════════════════════════ РОЗДІЛИ ═══════════════════════════ */
@@ -970,6 +974,17 @@ if (LIVE) {
 const LM = {data: null, loading: false, cards: {}, pend: {}};
 const KST = {active: ["Активний", "b-ok"], pending: ["⏳ Очікує зарахування", "b-in"], suspended: ["⏸ Призупинений", "b-wr"], left: ["Вибув", "b-mute"]};
 const MTABS = [["valid", "Дійсні"], ["assoc", "Асоційовані"], ["other", "Інші"]];
+// 2.57.0: стан відвідування (тенденція за 8 тижнів)
+const ATT = {red: ["🔴", "Давно не ходить"], orange: ["🟠", "Почав пропускати"], yellow: ["🟡", "Ходить нерівномірно"],
+             green: ["🟢", "Ходить регулярно"], none: ["⚪", "Мало даних"]};
+const PROB = ["red", "orange", "yellow"];
+function attStrip(s) {
+  return `<div style="display:flex;gap:4px;margin:6px 0 2px">${s.map(w => {
+    const bg = !w.n ? "var(--card2)" : w.e === w.n ? "var(--inb)" : w.p === w.n - w.e && w.p ? "var(--okb)" : w.p ? "var(--wrb)" : "var(--erb)";
+    const fg = !w.n ? "var(--sub)" : w.e === w.n ? "var(--in)" : w.p === w.n - w.e && w.p ? "var(--ok)" : w.p ? "var(--wr)" : "var(--er)";
+    return `<div title="тиждень з ${esc(w.w)}: ${w.p} з ${w.n}${w.e ? ", поважних пропусків " + w.e : ""}" style="flex:1;min-width:0;text-align:center;border-radius:6px;padding:6px 0;font-size:11px;font-weight:700;background:${bg};color:${fg}">${w.n ? w.p + "/" + w.n : "·"}</div>`; }).join("")}</div>
+    <div style="display:flex;justify-content:space-between" class="muted small"><span>${esc(s[0].w)}</span><span>цей тиждень</span></div>`;
+}
 async function lmLoad() {
   if (LM.loading) return; LM.loading = true;
   const r = await call("members", {}); LM.loading = false;
@@ -1029,12 +1044,15 @@ if (LIVE) {
         || `<div class="empty"><b>🔍</b>Нікого не знайдено</div>`;
     } else {
       const src = tab === "left" ? left : live;
-      if (grp) list += `<div class="chips"><button class="chip on" data-grp="">👥 ${esc(grp)} ✖</button></div>`;
-      else list += `<div class="chips"><button class="chip" data-reload="1">🔄 Оновити</button></div>`;
-      const ks = src.filter(k => (!grp || k.g === grp || k.extra.includes(grp)) && hit(k.name, k.id, "")).sort((a, b) => a.name.localeCompare(b.name, "uk"));
+      const prob = tab === "kids" && st.tab.lmProb;
+      list += `<div class="chips">${grp ? `<button class="chip on" data-grp="">👥 ${esc(grp)} ✖</button>` : ""}
+        ${tab === "kids" ? `<button class="chip ${prob ? "on" : ""}" data-prob="1">⚠️ Лише з проблемами · ${src.filter(k => PROB.includes(k.att) && (!grp || k.g === grp || k.extra.includes(grp))).length}</button>` : ""}
+        <button class="chip" data-reload="1">🔄 Оновити</button></div>`;
+      const ks = src.filter(k => (!grp || k.g === grp || k.extra.includes(grp)) && (!prob || PROB.includes(k.att)) && hit(k.name, k.id, ""))
+        .sort((a, b) => prob ? PROB.indexOf(a.att) - PROB.indexOf(b.att) || a.name.localeCompare(b.name, "uk") : a.name.localeCompare(b.name, "uk"));
       list += ks.map(k => `<button class="row ${sel === "k:" + k.id ? "sel" : ""}" data-sel="k:${esc(k.id)}">
-        <div class="t"><b>${esc(k.name)}</b><span class="r">${esc(k.id)}</span></div>
-        <div class="s">${esc(k.g || "без групи")}${k.state !== "active" && tab !== "left" ? " · " + (KST[k.state] || [k.status])[0] : ""}${tab === "left" && k.leave ? " · вибув " + esc(k.leave) : ""}${k.debt > 0 ? " · борг " + fmt(k.debt) : k.debt < 0 ? " · переплата " + fmt(-k.debt) : ""}</div></button>`).join("")
+        <div class="t"><b>${PROB.includes(k.att) ? ATT[k.att][0] + " " : ""}${esc(k.name)}</b><span class="r">${esc(k.id)}</span></div>
+        <div class="s">${PROB.includes(k.att) && prob ? esc(k.attNote) + " · " : ""}${esc(k.g || "без групи")}${k.state !== "active" && tab !== "left" ? " · " + (KST[k.state] || [k.status])[0] : ""}${tab === "left" && k.leave ? " · вибув " + esc(k.leave) : ""}${k.debt > 0 ? " · борг " + fmt(k.debt) : k.debt < 0 ? " · переплата " + fmt(-k.debt) : ""}</div></button>`).join("")
         || `<div class="empty"><b>🔍</b>Нікого не знайдено</div>`;
     }
     let det;
@@ -1049,14 +1067,15 @@ if (LIVE) {
         <dt>Баланс</dt><dd>${bal(m.dues)}</dd></dl>
         <div class="actions">${m.tg ? `<button class="btn p" data-dm="1">✉️ Повідомити члену ГО</button>` : `<span class="muted small">📵 Не підключений до «Сокіл Цифровий» — повідомлення не дійде.</span>`}</div>
         <h3>Діти</h3>${ks.length ? `<div style="overflow-x:auto"><table><tr><th>Дитина</th><th>Група</th><th>Статус</th><th>Документи</th><th class="num">Баланс</th></tr>
-        ${ks.map(k => `<tr class="click" data-sel="k:${esc(k.id)}"><td><b>${esc(k.name)}</b> <span class="muted">${esc(k.id)}</span></td><td>${esc(k.g)}</td><td>${kstBadge(k)}</td><td>${k.docs === "так" ? `<span class="badge b-ok">є</span>` : `<span class="badge b-er">немає</span>`}</td><td class="num">${bal(k.debt)}</td></tr>`).join("")}</table></div>` : `<div class="muted">Немає дітей у реєстрі</div>`}
+        ${ks.map(k => `<tr class="click" data-sel="k:${esc(k.id)}"><td><b>${PROB.includes(k.att) ? ATT[k.att][0] + " " : ""}${esc(k.name)}</b> <span class="muted">${esc(k.id)}</span></td><td>${esc(k.g)}</td><td>${kstBadge(k)}</td><td>${k.docs === "так" ? `<span class="badge b-ok">є</span>` : `<span class="badge b-er">немає</span>`}</td><td class="num">${bal(k.debt)}</td></tr>`).join("")}</table></div>` : `<div class="muted">Немає дітей у реєстрі</div>`}
         ${!x ? `<div class="muted small" style="margin-top:12px">⏳ Завантажую довірених осіб і звернення…</div>` : `
         <h3>Довірені особи</h3>${x.trusted.length ? x.trusted.map(t => `<div>🤝 ${esc(t.name)} ${t.tg ? "📱" : "📵"} <span class="muted small">· ${esc(t.perms.join(", ") || "без дозволів")}</span></div>`).join("") : `<div class="muted">Немає</div>`}
         <h3>Повідомлення від «Сокіл Цифровий»</h3>${x.dms.length ? x.dms.map(d => `<div style="margin:4px 0"><i class="muted">${esc(d.ts)}</i> — ${esc(d.text)} <span class="muted small">· ${esc(d.st)}</span></div>`).join("") : `<div class="muted">Не надсилали</div>`}
         <h3>Звернення</h3>${x.appeals.length ? x.appeals.map(a => `<div style="margin:4px 0"><a href="#" data-rid="${a.rid}">${esc(a.num)}</a> · ${esc(a.kind)} · ${esc(a.subject)} · ${esc(a.when)} ${badge(a.status)}</div>`).join("") : `<div class="muted">Немає</div>`}`}`;
     } else if (sk === "k" && kidBy(sid)) {
       const k = kidBy(sid), x = LM.cards["k:" + sid], m = memBy(k.member); if (!x) lmCard("k", sid);
-      det = `<div class="dhead"><div style="font-size:30px">⚽</div><div><div class="ttl">${esc(k.name)}</div><div class="yline"></div></div></div>
+      det = `${m ? `<a href="#" class="small" data-back="m:${esc(m.id)}">← До члена ГО: ${esc(m.name)}</a>` : ""}
+        <div class="dhead" style="margin-top:6px"><div style="font-size:30px">⚽</div><div><div class="ttl">${esc(k.name)}</div><div class="yline"></div></div></div>
         <dl class="meta"><dt>ID</dt><dd>${esc(k.id)}${k.num ? " · ігровий № " + esc(k.num) : ""}</dd>
         <dt>Член ГО</dt><dd>${m ? `<a href="#" data-sel="m:${esc(m.id)}">${esc(m.name)}</a> (${esc(m.id)})` : esc(k.member || "—")}</dd>
         <dt>Народження</dt><dd>${esc(k.dob || "—")}${ageOf(k.dob) ? " · " + ageOf(k.dob) : ""}</dd>
@@ -1065,7 +1084,17 @@ if (LIVE) {
         <dt>Статус</dt><dd>${kstBadge(k)}${k.enroll && k.state !== "pending" ? ` · зарахування ${esc(k.enroll)}` : ""}${k.leave ? ` · відрахування ${esc(k.leave)}` : ""}${x && x.susp.from ? `<br><span class="muted small">Призупинено ${esc(x.susp.from)}${x.susp.to ? "–" + esc(x.susp.to) : ""}${x.susp.why ? " · " + esc(x.susp.why) : ""}</span>` : ""}</dd>
         <dt>Документи</dt><dd>${k.docs === "так" ? `<span class="badge b-ok">є</span>` : `<span class="badge b-er">немає</span>`}</dd>
         <dt>Баланс</dt><dd>${bal(k.debt)}</dd></dl>
-        ${!x ? `<div class="muted small" style="margin-top:12px">⏳ Завантажую фінанси…</div>` : `
+        ${!x ? `<div class="muted small" style="margin-top:12px">⏳ Завантажую відвідування й фінанси…</div>` : `
+        <h3>Відвідування</h3>${k.state !== "active" ? `<div class="muted small">Стан рахується лише для активних дітей.</div>` : `
+          <div><span class="badge ${{red: "b-er", orange: "b-wr", yellow: "b-wr", green: "b-ok", none: "b-mute"}[x.att.state.st]}">${ATT[x.att.state.st][0]} ${ATT[x.att.state.st][1]}</span> <span class="muted small">${esc(x.att.state.note)}</span></div>`}
+          <div style="margin-top:6px">Останнє: <b>${x.att.state.last ? esc(x.att.state.last.slice(0, 5)) + ` (${x.att.state.days === 0 ? "сьогодні" : x.att.state.days + " дн. тому"})` : "—"}</b>
+            · за 4 тижні <b>${x.att.w4[0]} з ${x.att.w4[1]}</b> · за сезон <b>${x.att.season[2] === null ? "—" : x.att.season[2] + " %"}</b>${x.att.season[3] !== null && x.att.season[3] !== x.att.season[2] ? ` <span class="muted">(без хвороби й повідомлених — ${x.att.season[3]} %)</span>` : ""}</div>
+          ${attStrip(x.att.strip)}
+          <div class="muted small">Клітинка — тиждень: присутній / відмічених занять. Зелена — ходив на всі, жовта — частково, червона — жодного, синя — лише поважні пропуски (хвороба, повідомили).</div>
+          ${x.att.log.length ? `<details style="margin-top:8px"><summary style="cursor:pointer">📋 Усі відмітки за сезон (${x.att.log.length})</summary>
+            <div style="overflow-x:auto"><table><tr><th>Дата</th><th>Група</th><th>Відмітка</th></tr>
+            ${x.att.log.map(r => `<tr><td>${esc(r.wd)} ${esc(r.d)}</td><td>${esc(r.g)}</td><td>${r.p ? "✅ присутній" : "❌ " + esc(r.why || "відсутній")}</td></tr>`).join("")}</table></div></details>`
+            : `<div class="muted small">Відміток за сезон немає (групу ще не відмічають у «Сокіл Цифровий»).</div>`}
         <h3>Фінанси за сезон</h3>${x.months.length ? `<div style="overflow-x:auto"><table><tr><th>Місяць</th><th class="num">Нараховано</th><th class="num">Сплачено</th><th>Дата оплати</th><th class="num">Борг</th></tr>
           ${x.months.map(r => `<tr style="${r.cur ? "font-weight:700" : ""}"><td>${esc(r.m)}${r.cur ? " ←" : ""}</td><td class="num">${r.acc ? fmt(r.acc) : "—"}</td><td class="num">${r.paid ? fmt(r.paid) : "—"}</td><td>${esc(r.dates || "")}</td><td class="num">${r.bal > 0 ? `<span style="color:var(--er)">${fmt(r.bal)}</span>` : r.bal < 0 ? `<span style="color:var(--ok)">${fmt(r.bal)}</span>` : "0"}</td></tr>`).join("")}</table></div>
           <div class="muted small">Мінус — сплачено наперед. Дані таблиці оплат (оновлюються щохвилини).</div>` : `<div class="muted">У таблиці оплат дитини немає</div>`}
@@ -1080,8 +1109,11 @@ if (LIVE) {
         <div class="card kpi"><div class="l">Членів ГО (активних)</div><div class="v">${am.length}</div><div class="d">${MTABS.map(t => t[1].toLowerCase() + " " + am.filter(m => m.tab === t[0]).length).join(" · ")}</div></div>
         <div class="card kpi"><div class="l">Вихованці</div><div class="v">${act.length}</div><div class="d">очікують ${D.kids.filter(k => k.state === "pending").length} · призупинені ${D.kids.filter(k => k.state === "suspended").length} · вибулі ${left.length}</div></div>
         <div class="card kpi y"><div class="l">Підключено до Сокіл Цифровий</div><div class="v">${act.length ? Math.round(conn / act.length * 100) : 0}%</div><div class="d">${conn} з ${act.length} дітей · з фін. підтримкою ${ben}</div></div></div>
-        <h2>Групи</h2><div style="overflow-x:auto"><table><tr><th>Група</th><th>Старший тренер</th><th class="num">Активні</th><th class="num">Очікують</th><th class="num">Призуп.</th><th class="num">Підключено</th><th class="num">Борг</th></tr>
-        ${D.groups.map(G => `<tr class="click" data-g="${esc(G.g)}"><td><b>${esc(G.g)}</b></td><td>${esc(G.senior || "—")}</td><td class="num">${G.active}</td><td class="num">${G.pending || "—"}</td><td class="num">${G.susp || "—"}</td><td class="num">${G.active ? Math.round(G.conn / G.active * 100) + "%" : "—"}</td><td class="num">${G.debt ? fmt(G.debt) : "—"}</td></tr>`).join("")}</table></div>
+        <div class="card kpi click" data-attgo="1" style="margin-top:14px"><div class="l">Відвідування · активні діти</div>
+          <div class="v">🔴 ${act.filter(k => k.att === "red").length} <span style="font-size:20px">· 🟠 ${act.filter(k => k.att === "orange").length} · 🟡 ${act.filter(k => k.att === "yellow").length}</span></div>
+          <div class="d">🔴 давно не ходять (14+ днів) · 🟠 почали пропускати · 🟡 ходять нерівномірно — натисніть, щоб побачити список</div></div>
+        <h2>Групи</h2><div style="overflow-x:auto"><table><tr><th>Група</th><th>Старший тренер</th><th class="num">Активні</th><th class="num">Очікують</th><th class="num">Призуп.</th><th class="num">Підключено</th><th class="num">🔴 / 🟠</th><th class="num">Борг</th></tr>
+        ${D.groups.map(G => `<tr class="click" data-g="${esc(G.g)}"><td><b>${esc(G.g)}</b></td><td>${esc(G.senior || "—")}</td><td class="num">${G.active}</td><td class="num">${G.pending || "—"}</td><td class="num">${G.susp || "—"}</td><td class="num">${G.active ? Math.round(G.conn / G.active * 100) + "%" : "—"}</td><td class="num">${G.red || G.orange ? (G.red || 0) + " / " + (G.orange || 0) : "—"}</td><td class="num">${G.debt ? fmt(G.debt) : "—"}</td></tr>`).join("")}</table></div>
         <p class="muted small">Оновлено о ${esc(D.updated)}${D.failed ? " · ⚠️ не вдалося завантажити — «🔄 Оновити»" : ""}. Пошук угорі — прізвище, ID або телефон. Натисніть групу — її діти.</p>`;
     }
     split(c, list, det, !!sel);
@@ -1089,6 +1121,9 @@ if (LIVE) {
     c.querySelectorAll("[data-sub]").forEach(b => b.onclick = () => { st.tab.lmSub = b.dataset.sub; render(); });
     c.querySelectorAll("[data-reload]").forEach(b => b.onclick = () => { LM.data = null; LM.cards = {}; render(); });
     c.querySelectorAll("[data-grp]").forEach(b => b.onclick = () => { st.tab.lmGrp = ""; render(); });
+    c.querySelectorAll("[data-prob]").forEach(b => b.onclick = () => { st.tab.lmProb = !st.tab.lmProb; render(); });
+    c.querySelectorAll("[data-attgo]").forEach(b => b.onclick = () => { st.tab.lm = "kids"; st.tab.lmGrp = ""; st.tab.lmProb = true; st.sel.members = null; render(); });
+    c.querySelectorAll("[data-back]").forEach(b => b.onclick = e => { e.preventDefault(); go("members", b.dataset.back); });
     c.querySelectorAll("[data-g]").forEach(b => b.onclick = () => { st.tab.lm = "kids"; st.tab.lmGrp = b.dataset.g; st.sel.members = null; render(); });
     c.querySelectorAll("[data-sel]").forEach(b => b.onclick = e => { e.preventDefault(); go("members", b.dataset.sel); });
     c.querySelectorAll("[data-rid]").forEach(a => a.onclick = e => { e.preventDefault(); go("inbox", Number(a.dataset.rid)); });
