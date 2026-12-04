@@ -65,6 +65,8 @@ a{color:inherit}
 .pane.detail{padding:20px 24px 40px}
 .btn.mback{display:none}
 .btn.dclose{float:right;margin:0 0 6px 10px}
+.row.debt{box-shadow:inset 4px 0 0 var(--er)}.row.debt.sel{box-shadow:inset 4px 0 0 var(--er),inset 8px 0 0 var(--y)}
+.debtv{color:var(--er);font-weight:800}
 /* ── елементи ── */
 .tabs{display:flex;gap:6px;flex-wrap:wrap;padding:12px 14px 6px}
 .tab{all:unset;cursor:pointer;padding:6px 12px;border-radius:20px;border:1px solid var(--line);font-weight:600;font-size:12.5px;background:var(--card)}
@@ -979,7 +981,7 @@ if (LIVE) {
    «Сокіл Цифровий» (те саме, що в чаті; слід — у чаті директора «🖥 З робочого столу»). */
 const LM = {data: null, loading: false, cards: {}, pend: {}};
 const KST = {active: ["Активний", "b-ok"], pending: ["⏳ Очікує зарахування", "b-in"], suspended: ["⏸ Призупинений", "b-wr"], left: ["Вибув", "b-mute"]};
-const MTABS = [["valid", "Дійсні"], ["assoc", "Асоційовані"], ["other", "Інші"]];
+const MTABS = [["assoc", "Асоційовані"], ["valid", "Дійсні"], ["other", "Інші"]];  // 2.58.1: спершу асоційовані
 // 2.57.0: стан відвідування (тенденція за 8 тижнів)
 const ATT = {red: ["🔴", "Давно не ходить"], orange: ["🟠", "Почав пропускати"], yellow: ["🟡", "Ходить нерівномірно"],
              green: ["🟢", "Ходить регулярно"], none: ["⚪", "Мало даних"]};
@@ -1032,7 +1034,7 @@ if (LIVE) {
     if (L.denied) { c.innerHTML = `<div class="empty"><b>🔒</b>${esc(L.denied)}</div>`; return; }
     if (!LM.data) { c.innerHTML = `<div class="empty"><b>⏳</b>Завантажую склад ГО…</div>`; lmLoad(); return; }
     const D = LM.data, q = (st.q || "").toLowerCase(), qd = q.replace(/\D/g, "");
-    const tab = st.tab.lm || "members", sub = st.tab.lmSub || "valid", grp = st.tab.lmGrp || "";
+    const tab = st.tab.lm || "members", sub = st.tab.lmSub || "assoc", grp = st.tab.lmGrp || "";
     const sel = st.sel.members || "", [sk, sid] = sel.includes(":") ? sel.split(/:(.*)/s) : ["", ""];
     const memBy = id => D.members.find(m => m.id === id), kidBy = id => D.kids.find(k => k.id === id);
     const hit = (name, id, phone) => !q || name.toLowerCase().includes(q) || id.toLowerCase().includes(q) || (qd.length >= 3 && (phone || "").replace(/\D/g, "").includes(qd));
@@ -1044,9 +1046,9 @@ if (LIVE) {
         <button class="chip" data-reload="1">🔄 Оновити</button></div>`;
       const ms = D.members.filter(m => (q ? true : m.tab === sub) && hit(m.name, m.id, m.phone))
         .sort((a, b) => ((a.status === "Активний") === (b.status === "Активний") ? a.name.localeCompare(b.name, "uk") : a.status === "Активний" ? -1 : 1));
-      list += ms.map(m => `<button class="row ${sel === "m:" + m.id ? "sel" : ""}" data-sel="m:${esc(m.id)}" style="${m.status === "Активний" ? "" : "opacity:.55"}">
+      list += ms.map(m => `<button class="row ${sel === "m:" + m.id ? "sel" : ""} ${m.dues > 0 ? "debt" : ""}" data-sel="m:${esc(m.id)}" style="${m.status === "Активний" ? "" : "opacity:.55"}">
         <div class="t"><b>${esc(m.name)}</b><span class="r">${m.tg ? "📱" : "📵"} ${esc(m.id)}</span></div>
-        <div class="s">${m.tab === "other" || q ? esc(m.cat) + " · " : ""}${m.kids.length} дит.${m.fee ? " · " + fmt(m.fee) + "/міс" : ""}${m.status !== "Активний" ? " · " + esc(m.status) : ""}${m.dues > 0 ? " · борг " + fmt(m.dues) : ""}</div></button>`).join("")
+        <div class="s">${m.tab === "other" || q ? esc(m.cat) + " · " : ""}${m.kids.length} дит.${m.fee ? " · " + fmt(m.fee) + "/міс" : ""}${m.status !== "Активний" ? " · " + esc(m.status) : ""}${m.dues > 0 ? ` · <b class="debtv">💳 борг ${fmt(m.dues)}</b>` : ""}</div></button>`).join("")
         || `<div class="empty"><b>🔍</b>Нікого не знайдено</div>`;
     } else {
       const src = tab === "left" ? left : live;
@@ -1056,9 +1058,9 @@ if (LIVE) {
         <button class="chip" data-reload="1">🔄 Оновити</button></div>`;
       const ks = src.filter(k => (!grp || k.g === grp || k.extra.includes(grp)) && (!prob || PROB.includes(k.att)) && hit(k.name, k.id, ""))
         .sort((a, b) => prob ? PROB.indexOf(a.att) - PROB.indexOf(b.att) || a.name.localeCompare(b.name, "uk") : a.name.localeCompare(b.name, "uk"));
-      list += ks.map(k => `<button class="row ${sel === "k:" + k.id ? "sel" : ""}" data-sel="k:${esc(k.id)}">
+      list += ks.map(k => `<button class="row ${sel === "k:" + k.id ? "sel" : ""} ${k.debt > 0 ? "debt" : ""}" data-sel="k:${esc(k.id)}">
         <div class="t"><b>${PROB.includes(k.att) ? ATT[k.att][0] + " " : ""}${esc(k.name)}</b><span class="r">${esc(k.id)}</span></div>
-        <div class="s">${PROB.includes(k.att) && prob ? esc(k.attNote) + " · " : ""}${esc(k.g || "без групи")}${k.state !== "active" && tab !== "left" ? " · " + (KST[k.state] || [k.status])[0] : ""}${tab === "left" && k.leave ? " · вибув " + esc(k.leave) : ""}${k.debt > 0 ? " · борг " + fmt(k.debt) : k.debt < 0 ? " · переплата " + fmt(-k.debt) : ""}</div></button>`).join("")
+        <div class="s">${PROB.includes(k.att) && prob ? esc(k.attNote) + " · " : ""}${esc(k.g || "без групи")}${k.state !== "active" && tab !== "left" ? " · " + (KST[k.state] || [k.status])[0] : ""}${tab === "left" && k.leave ? " · вибув " + esc(k.leave) : ""}${k.debt > 0 ? ` · <b class="debtv">💳 борг ${fmt(k.debt)}</b>` : k.debt < 0 ? " · переплата " + fmt(-k.debt) : ""}</div></button>`).join("")
         || `<div class="empty"><b>🔍</b>Нікого не знайдено</div>`;
     }
     let det;
