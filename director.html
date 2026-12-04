@@ -1160,7 +1160,10 @@ async function lfInd(back) {
   if (st.sec === "finance") render();
 }
 const pct = (a, b) => b >= 0.01 ? Math.round(a / b * 100) : 0;
-const fbar = (a, b) => `<div class="bar"><i style="width:${Math.min(100, pct(a, b))}%"></i></div>`;
+// 2.60.0: показуємо лише частку НЕ сплаченого від нарахованого (переплата / оплата наперед — не відсоток)
+const upct = o => o.acc >= 0.01 && o.debt >= 0.01 ? Math.min(100, Math.round(o.debt / o.acc * 100)) : 0;
+const ulabel = o => upct(o) ? upct(o) + "% не сплачено" : "";
+const fbar = o => upct(o) ? `<div class="bar" title="${upct(o)}% нарахованого не сплачено"><i style="width:${upct(o)}%;background:var(--er)"></i></div>` : "";
 function dmyToIso(s) { const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(s || ""); return m ? `${m[3]}-${m[2]}-${m[1]}` : ""; }
 function isoToDmy(s) { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ""); return m ? `${m[3]}.${m[2]}.${m[1]}` : ""; }
 function pickDate(title, hint, cur, done) {
@@ -1170,11 +1173,26 @@ function pickDate(title, hint, cur, done) {
     m.querySelector("#ok").onclick = () => { const v = isoToDmy(m.querySelector("#pd").value); if (!v) return toast("Оберіть дату"); close(); done(v); };
   });
 }
+// 2.60.0: «Між датами» — стан на кінець дня «по» порівнюємо зі станом на кінець дня «з»
+function pickRange(p, done) {
+  modal(`<h3>Порівняти між датами</h3><div class="muted small">Що змінилось з кінця дня «з» до кінця дня «по» (минулі дні; «по» — сьогодні, якщо порожньо).</div>
+    <div style="display:flex;gap:10px;margin:10px 0;flex-wrap:wrap"><label>з <input type="date" id="pa" value="${p.between ? dmyToIso(p.cmp) : ""}" style="padding:8px;font-size:15px"></label>
+    <label>по <input type="date" id="pb" value="${p.between ? dmyToIso(p.asof) : ""}" style="padding:8px;font-size:15px"></label></div>
+    <div class="actions"><button class="btn p" id="ok">Порівняти</button><button class="btn" id="no">Скасувати</button></div>`, (m, close) => {
+    m.querySelector("#no").onclick = close;
+    m.querySelector("#ok").onclick = () => {
+      const a = m.querySelector("#pa").value, b = m.querySelector("#pb").value, today = new Date().toISOString().slice(0, 10);
+      if (!a) return toast("Оберіть дату «з»");
+      if (b && b <= a) return toast("Дата «по» має бути пізніше за «з»");
+      p.cmp = isoToDmy(a); p.asof = b && b < today ? isoToDmy(b) : ""; p.between = true; close(); done();
+    };
+  });
+}
 function finKpis(o, title) {
   return `<div class="grid g3">
     <div class="card kpi"><div class="l">Нараховано · ${esc(title)}</div><div class="v">${fmt(o.acc)}</div>${o.sg && o.sg[0] ? `<div class="d">з них разові ${fmt(o.sg[0])}</div>` : ""}</div>
-    <div class="card kpi"><div class="l">Сплачено</div><div class="v">${fmt(o.paid)}</div><div class="d">${pct(o.paid, o.acc)}% від нарахованого</div>${fbar(o.paid, o.acc)}</div>
-    <div class="card kpi ${o.debt >= 0.01 ? "y" : ""}"><div class="l">Не сплачено за місяць</div><div class="v">${fmt(o.debt)}</div></div></div>`;
+    <div class="card kpi"><div class="l">Сплачено за місяць</div><div class="v">${fmt(o.paid)}</div><div class="d">разом з оплатою наперед</div></div>
+    <div class="card kpi ${o.debt >= 0.01 ? "y" : ""}"><div class="l">Не сплачено за місяць</div><div class="v">${fmt(o.debt)}</div><div class="d">${upct(o) ? upct(o) + "% від нарахованого" : "усе нараховане сплачено"}</div>${fbar(o)}</div></div>`;
 }
 function finTodayCard(o) {
   if (o.total === null || o.total === undefined) return `<div class="muted small" style="margin:10px 0">Загальний борг «на сьогодні» показуємо лише для поточного місяця.</div>`;
@@ -1191,11 +1209,11 @@ function finGroupBlock(G, D, withHead) {
   const coach = D.coaches.find(c => c.groups.includes(G.g));
   const debtors = G.kids.filter(k => k.mdebt >= 0.01).length;
   let h = withHead ? `<h2 style="margin-top:22px">👥 ${esc(G.g)} <span class="muted small" style="font-weight:600">· ${G.n} вих.${G.moved ? ` (з них ${G.moved} — переведення в місяці)` : ""}${G.sg.kids ? ` · разові: ${G.sg.kids} дит.` : ""}</span></h2>` : "";
-  h += `<div class="card" style="padding:10px 14px">Нараховано <b>${fmt(G.acc)}</b> · сплачено <b>${fmt(G.paid)}</b> (${pct(G.paid, G.acc)}%) · не сплачено <b style="color:${G.debt >= 0.01 ? "var(--er)" : "inherit"}">${fmt(G.debt)}</b>
+  h += `<div class="card" style="padding:10px 14px">Нараховано <b>${fmt(G.acc)}</b> · сплачено <b>${fmt(G.paid)}</b> · не сплачено <b style="color:${G.debt >= 0.01 ? "var(--er)" : "inherit"}">${fmt(G.debt)}</b>${upct(G) ? ` (${upct(G)}%)` : ""}
     ${G.total !== null ? ` · загальний борг групи на сьогодні <b style="color:${G.total >= 0.01 ? "var(--er)" : "inherit"}">${fmt(G.total)}</b>` : ""}
     ${G.left >= 0.01 ? ` · 🚪 вибулих ${fmt(G.left)}` : ""}${G.nheld ? ` · ⏸ призупинених ${G.nheld}${G.held >= 0.01 ? ", борг " + fmt(G.held) : ""}` : ""}
     ${G.changes ? `<br>📅 ${esc(D.cmp.split(" · ")[0])}: сплачено <b>${fmt(G.got)}</b> · не сплачено було ${fmt(G.was || 0)} → ${fmt(G.debt - G.sg.debt)}` : ""}
-    ${fbar(G.paid, G.acc)}</div>`;
+    ${fbar(G)}</div>`;
   if (G.kids.length) {
     const ks = [...G.kids].sort((a, b) => (b.mdebt >= 0.01) - (a.mdebt >= 0.01) || a.name.localeCompare(b.name, "uk"));
     h += `<div style="overflow-x:auto"><table><tr><th>Дитина</th><th class="num">Нараховано</th><th class="num">Сплачено</th><th>Дата оплати</th><th class="num">Борг за місяць</th><th class="num">Загальний борг</th></tr>
@@ -1241,16 +1259,16 @@ if (LIVE) {
     const sel = st.sel.finance || "club";
     const top = head + `<div class="seg">${D.months.map(m => `<button class="${m.i === D.idx ? "on" : ""}" data-mo="${m.i}">${esc(m.n.slice(0, 3))}</button>`).join("")}</div>
       <div class="seg"><button class="${!p.asof ? "on" : ""}" data-asof="">Сьогодні</button><button class="${p.asof ? "on" : ""}" data-asof="pick">🗓 ${p.asof ? "Стан на " + esc(p.asof) : "На дату"}</button></div>
-      <div class="seg"><button class="${!p.cmp ? "on" : ""}" data-cmp="">Без порівняння</button><button class="${p.cmp === "first" ? "on" : ""}" data-cmp="first">📅 З 1-го</button><button class="${p.cmp && p.cmp !== "first" ? "on" : ""}" data-cmp="pick">📅 ${p.cmp && p.cmp !== "first" ? "З " + esc(p.cmp) : "З дати"}</button></div>
+      <div class="seg"><button class="${!p.cmp ? "on" : ""}" data-cmp="">Без порівняння</button><button class="${p.cmp === "first" && !p.between ? "on" : ""}" data-cmp="first">📅 З 1-го</button><button class="${p.cmp && p.cmp !== "first" && !p.between ? "on" : ""}" data-cmp="pick">📅 ${p.cmp && p.cmp !== "first" && !p.between ? "З " + esc(p.cmp) : "З дати"}</button><button class="${p.between ? "on" : ""}" data-cmp="between">📅 ${p.between ? esc(p.cmp) + " → " + esc(p.asof) : "Між датами"}</button></div>
       <button class="chip" data-freload="1">🔄 Оновити</button></div>
       ${D.asof ? `<div class="card" style="border-left:4px solid var(--y);margin-bottom:10px">🗓 <b>Стан на ${esc(D.asof)} (кінець дня)</b>${D.approx ? " · <i>відновлено приблизно</i> (щоденні знімки — з " + esc(D.snapFrom || "—") + ")" : ""}</div>` : ""}
       ${D.cmp ? `<div class="card" style="border-left:4px solid var(--in);margin-bottom:10px">📅 Порівняння <b>${esc(D.cmp)}</b>: у групах — скільки сплатили за цей час і що змінилось</div>` : ""}`;
-    let list = `<button class="row ${sel === "club" ? "sel" : ""}" data-fsel="club"><div class="t"><b>🏟 Клуб загалом</b><span class="r">${pct(D.club.paid, D.club.acc)}%</span></div><div class="s">не сплачено ${fmt(D.club.debt)}</div></button>`;
+    let list = `<button class="row ${sel === "club" ? "sel" : ""}" data-fsel="club"><div class="t"><b>🏟 Клуб загалом</b><span class="r">${ulabel(D.club)}</span></div><div class="s">не сплачено ${fmt(D.club.debt)}</div></button>`;
     D.coaches.forEach(C => {
-      list += `<button class="row ${sel === "c:" + C.key ? "sel" : ""}" data-fsel="c:${esc(C.key)}" style="background:var(--card2)"><div class="t"><b>${C.kind === "coach" ? "👟 " : C.kind === "ceased" ? "🗄 " : "⚠️ "}${esc(C.name)}</b><span class="r">${C.kind === "ceased" ? "" : pct(C.paid, C.acc) + "%"}</span></div>
+      list += `<button class="row ${sel === "c:" + C.key ? "sel" : ""}" data-fsel="c:${esc(C.key)}" style="background:var(--card2)"><div class="t"><b>${C.kind === "coach" ? "👟 " : C.kind === "ceased" ? "🗄 " : "⚠️ "}${esc(C.name)}</b><span class="r">${C.kind === "ceased" ? "" : ulabel(C)}</span></div>
         <div class="s">${C.kind === "ceased" ? "борг вибулих " + fmt(C.left) : "не сплачено " + fmt(C.debt) + (C.total ? " · загальний " + fmt(C.total) : "")}</div></button>`;
       C.groups.forEach(g => { const G = D.groups[g];
-        list += `<button class="row ${sel === "g:" + g ? "sel" : ""} ${G.debt >= 0.01 ? "debt" : ""}" data-fsel="g:${esc(g)}" style="padding-left:28px"><div class="t"><b>👥 ${esc(g)}</b><span class="r">${C.kind === "ceased" ? "" : pct(G.paid, G.acc) + "%"}</span></div>
+        list += `<button class="row ${sel === "g:" + g ? "sel" : ""} ${G.debt >= 0.01 ? "debt" : ""}" data-fsel="g:${esc(g)}" style="padding-left:28px"><div class="t"><b>👥 ${esc(g)}</b><span class="r">${C.kind === "ceased" ? "" : ulabel(G)}</span></div>
           <div class="s">${C.kind === "ceased" ? "борг вибулих " + fmt(G.left) : (G.debt >= 0.01 ? `<b class="debtv">не сплачено ${fmt(G.debt)}</b>` : "✅ сплачено") + (G.got ? " · 📅 +" + fmt(G.got) : "")}</div></button>`; });
     });
     let det = "";
@@ -1266,23 +1284,24 @@ if (LIVE) {
       det = `<div class="dhead"><div style="font-size:30px">🏟</div><div><div class="ttl">Клуб · ${esc(D.month)}</div><div class="yline"></div></div></div>`
         + finKpis(D.club, D.month) + finTodayCard(D.club)
         + (D.club.got !== undefined ? `<div class="card" style="margin-top:10px">📅 ${esc(D.cmp.split(" · ")[0])}: сплачено <b>${fmt(D.club.got)}</b> · не сплачено було ${fmt(D.club.was)} → ${fmt(D.club.debt - D.club.sg[2])}</div>` : "")
-        + `<h2 style="margin-top:20px">Групи за старшими тренерами</h2><div style="overflow-x:auto"><table><tr><th>Група</th><th class="num">Нараховано</th><th class="num">Сплачено</th><th class="num">Не сплачено</th>${D.club.total !== null ? `<th class="num">Загальний борг</th>` : ""}${D.cmp ? `<th class="num">📅 Сплачено за період</th>` : ""}<th style="width:120px">Оплата</th></tr>
+        + `<h2 style="margin-top:20px">Групи за старшими тренерами</h2><div style="overflow-x:auto"><table><tr><th>Група</th><th class="num">Нараховано</th><th class="num">Сплачено</th><th class="num">Не сплачено</th>${D.club.total !== null ? `<th class="num">Загальний борг</th>` : ""}${D.cmp ? `<th class="num">📅 Сплачено за період</th>` : ""}<th class="num" style="width:150px">Не сплачено, %</th></tr>
           ${D.coaches.map(C => `<tr class="click" data-fsel="c:${esc(C.key)}" style="background:var(--card2)"><td colspan="${4 + (D.club.total !== null ? 1 : 0) + (D.cmp ? 1 : 0) + 1}"><b>${C.kind === "coach" ? "👟 " : C.kind === "ceased" ? "🗄 " : "⚠️ "}${esc(C.name)}</b>${C.kind !== "ceased" && C.groups.length > 1 ? ` <span class="muted small">· разом: нараховано ${fmt(C.acc)} · сплачено ${fmt(C.paid)} · не сплачено ${fmt(C.debt)}</span>` : ""}</td></tr>
             ${C.groups.map(g => { const G = D.groups[g]; return `<tr class="click" data-fsel="g:${esc(g)}"><td style="padding-left:22px"><b>${esc(g)}</b>${G.left >= 0.01 ? ` <span class="muted small">🚪 ${fmt(G.left)}</span>` : ""}</td>
               <td class="num">${fmt(G.acc)}</td><td class="num">${fmt(G.paid)}</td><td class="num">${G.debt >= 0.01 ? `<b style="color:var(--er)">${fmt(G.debt)}</b>` : "—"}</td>
-              ${D.club.total !== null ? `<td class="num">${G.total >= 0.01 ? fmt(G.total) : "—"}</td>` : ""}${D.cmp ? `<td class="num">${G.got ? "+" + fmt(G.got) : "—"}</td>` : ""}<td>${C.kind === "ceased" ? "" : fbar(G.paid, G.acc)}</td></tr>`; }).join("")}`).join("")}
-          <tr><td><b>🏟 Клуб загалом</b></td><td class="num"><b>${fmt(D.club.acc)}</b></td><td class="num"><b>${fmt(D.club.paid)}</b></td><td class="num"><b>${fmt(D.club.debt)}</b></td>${D.club.total !== null ? `<td class="num"><b>${fmt(D.club.total)}</b></td>` : ""}${D.cmp ? `<td class="num"><b>${D.club.got ? "+" + fmt(D.club.got) : "—"}</b></td>` : ""}<td>${fbar(D.club.paid, D.club.acc)}</td></tr></table></div>
+              ${D.club.total !== null ? `<td class="num">${G.total >= 0.01 ? fmt(G.total) : "—"}</td>` : ""}${D.cmp ? `<td class="num">${G.got ? "+" + fmt(G.got) : "—"}</td>` : ""}<td class="num">${C.kind === "ceased" || !upct(G) ? "—" : upct(G) + "%" + fbar(G)}</td></tr>`; }).join("")}`).join("")}
+          <tr><td><b>🏟 Клуб загалом</b></td><td class="num"><b>${fmt(D.club.acc)}</b></td><td class="num"><b>${fmt(D.club.paid)}</b></td><td class="num"><b>${fmt(D.club.debt)}</b></td>${D.club.total !== null ? `<td class="num"><b>${fmt(D.club.total)}</b></td>` : ""}${D.cmp ? `<td class="num"><b>${D.club.got ? "+" + fmt(D.club.got) : "—"}</b></td>` : ""}<td class="num">${upct(D.club) ? upct(D.club) + "%" + fbar(D.club) : "—"}</td></tr></table></div>
           <p class="muted small">Оновлено о ${esc(D.updated)}. Суми — ті самі, що в «💰 Фінанси» чату (разові — у сумах груп; переведені посеред місяця — пропорційно дням). Натисніть тренера чи групу.</p>`;
     }
     split(c, list, top + det, !!st.sel.finance);
     bindFinTop(c);
     c.querySelectorAll("[data-mo]").forEach(b => b.onclick = () => { p.idx = +b.dataset.mo; render(); });
     c.querySelectorAll("[data-asof]").forEach(b => b.onclick = () => {
-      if (b.dataset.asof === "pick") pickDate("Звіт на дату", "Стан фінансів на кінець обраного дня (минулі дні).", p.asof, v => { p.asof = v; render(); });
-      else { p.asof = ""; render(); } });
+      if (b.dataset.asof === "pick") pickDate("Звіт на дату", "Стан фінансів на кінець обраного дня (минулі дні).", p.asof, v => { p.asof = v; if (p.between) { p.between = false; p.cmp = ""; } render(); });
+      else { p.asof = ""; if (p.between) { p.between = false; p.cmp = ""; } render(); } });
     c.querySelectorAll("[data-cmp]").forEach(b => b.onclick = () => {
-      if (b.dataset.cmp === "pick") pickDate("Порівняти з датою", "Що змінилось з кінця обраного дня.", p.cmp !== "first" ? p.cmp : "", v => { p.cmp = v; render(); });
-      else { p.cmp = b.dataset.cmp; render(); } });
+      if (b.dataset.cmp === "pick") pickDate("Порівняти з датою", "Що змінилось з кінця обраного дня до сьогодні.", p.cmp !== "first" ? p.cmp : "", v => { p.cmp = v; p.between = false; p.asof = ""; render(); });
+      else if (b.dataset.cmp === "between") pickRange(p, () => render());
+      else { p.cmp = b.dataset.cmp; if (p.between) { p.between = false; p.asof = ""; } render(); } });
     c.querySelectorAll("[data-freload]").forEach(b => b.onclick = () => { LF.data = null; LF.key = ""; render(); });
     c.querySelectorAll("[data-fsel]").forEach(b => b.onclick = () => go("finance", b.dataset.fsel));
     c.querySelectorAll("[data-kid]").forEach(b => b.onclick = () => go("members", "k:" + b.dataset.kid));
