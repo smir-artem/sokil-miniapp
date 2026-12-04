@@ -402,8 +402,8 @@ function render() {
   const s = SECTIONS.find(x => x[0] === st.sec); $("#title").textContent = s[2];
   const c = $("#content"); c.className = "content"; c.scrollTop = 0;
   (VIEWS[st.sec] || (() => c.innerHTML = ""))(c);
-  if (LIVE && st.sec !== "inbox" && st.sec !== "settings")  // 2.33.0: решта розділів — поки демо
-    c.insertAdjacentHTML("afterbegin", `<div class="card" style="border-left:4px solid #FFEC02;margin-bottom:12px;grid-column:1/-1">🧪 <b>Демо-дані.</b> Цей розділ підключимо до справжніх даних згодом. Справжні дані зараз — у «📥 Скринька».</div>`);
+  if (LIVE && !["inbox", "settings", "members"].includes(st.sec))  // 2.33.0: решта розділів — поки демо (2.56.0: 📋 Склад ГО — справжні)
+    c.insertAdjacentHTML("afterbegin", `<div class="card" style="border-left:4px solid #FFEC02;margin-bottom:12px;grid-column:1/-1">🧪 <b>Демо-дані.</b> Цей розділ підключимо до справжніх даних згодом. Справжні дані зараз — у «📥 Скринька» і «📋 Склад ГО».</div>`);
   setHash();
 }
 function split(c, listHtml, detailHtml, hasSel) {
@@ -961,6 +961,139 @@ if (LIVE) {
         else b.disabled = false;
       });
     }
+  };
+}
+
+/* ═══════════════════════════ LIVE: 📋 Склад ГО (2.56.0) ═══════════════════════════
+   Лише перегляд: реєстр, прив'язки до Telegram, довірені особи, фінанси. Дія — «✉️ Повідомити члену ГО» від імені
+   «Сокіл Цифровий» (те саме, що в чаті; слід — у чаті директора «🖥 З робочого столу»). */
+const LM = {data: null, loading: false, cards: {}, pend: {}};
+const KST = {active: ["Активний", "b-ok"], pending: ["⏳ Очікує зарахування", "b-in"], suspended: ["⏸ Призупинений", "b-wr"], left: ["Вибув", "b-mute"]};
+const MTABS = [["valid", "Дійсні"], ["assoc", "Асоційовані"], ["other", "Інші"]];
+async function lmLoad() {
+  if (LM.loading) return; LM.loading = true;
+  const r = await call("members", {}); LM.loading = false;
+  LM.data = r || {members: [], kids: [], groups: [], updated: "—", failed: true}; render();
+}
+async function lmCard(kind, id) {
+  const key = kind + ":" + id; if (LM.pend[key]) return; LM.pend[key] = true;
+  const r = await call(kind === "m" ? "member" : "kid", {id}); LM.pend[key] = false;
+  if (r) { LM.cards[key] = r; if (st.sec === "members") render(); }
+}
+const money = n => n === null || n === undefined ? "—" : fmt(n);
+const bal = n => n > 0 ? `<b style="color:var(--er)">борг ${fmt(n)}</b>` : n < 0 ? `<span style="color:var(--ok)">переплата ${fmt(-n)}</span>` : `<span class="muted">0</span>`;
+function ageOf(dob) { const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(dob || ""); if (!m) return ""; const d = new Date(+m[3], +m[2] - 1, +m[1]), n = new Date();
+  let a = n.getFullYear() - d.getFullYear(); if (n < new Date(n.getFullYear(), d.getMonth(), d.getDate())) a--; return a >= 0 ? `${a} р.` : ""; }
+function kstBadge(k) { const v = KST[k.state] || [k.status, "b-mute"]; return `<span class="badge ${v[1]}">${v[0]}${k.state === "pending" && k.enroll ? " з " + esc(k.enroll) : ""}</span>`; }
+function dmModal(m, done) {
+  modal(`<h3>✉️ Повідомлення члену ГО</h3><div class="muted small">${esc(m.name)} (${esc(m.id)}). Прийде від імені «Сокіл Цифровий» — без вашого імені, у години сповіщень батьків, з кнопкою «💬 Відповісти».</div>
+    <textarea id="dt" placeholder="Текст повідомлення"></textarea>
+    <div class="chips" style="padding:6px 0"><button class="chip on" data-k="i">ℹ️ Інформаційне</button><button class="chip" data-k="a">✅ З ознайомленням</button>
+      <button class="chip" data-fin="1">💳 Про внески / перерахунок: ні</button></div>
+    <div class="muted small">«✅ З ознайомленням» — з кнопкою «✅ Ознайомлений(-а)», через робочий день без неї — одне нагадування. «💳 Про внески» — копія довіреним особам із дозволом «Суми й оплати».</div>
+    <div class="actions"><button class="btn p" id="ok">Надіслати</button><button class="btn" id="no">Скасувати</button></div>`,
+    (mm, close) => {
+      let ack = false, fin = false;
+      mm.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { ack = b.dataset.k === "a"; mm.querySelectorAll("[data-k]").forEach(x => x.classList.toggle("on", x === b)); });
+      const fb = mm.querySelector("[data-fin]"); fb.onclick = () => { fin = !fin; fb.classList.toggle("on", fin); fb.textContent = "💳 Про внески / перерахунок: " + (fin ? "так" : "ні"); };
+      mm.querySelector("#dt").focus();
+      mm.querySelector("#no").onclick = close;
+      mm.querySelector("#ok").onclick = async () => {
+        const text = mm.querySelector("#dt").value.trim(); if (!text) return toast("Напишіть текст");
+        const ok = mm.querySelector("#ok"); ok.disabled = true; ok.textContent = "Надсилаю…";
+        const r = await call("dm", {member: m.id, text, ack, fin});
+        if (r) { close(); done(r); } else { ok.disabled = false; ok.textContent = "Надіслати"; }
+      };
+    });
+}
+if (LIVE) {
+  VIEWS.members = c => {
+    if (L.denied) { c.innerHTML = `<div class="empty"><b>🔒</b>${esc(L.denied)}</div>`; return; }
+    if (!LM.data) { c.innerHTML = `<div class="empty"><b>⏳</b>Завантажую склад ГО…</div>`; lmLoad(); return; }
+    const D = LM.data, q = (st.q || "").toLowerCase(), qd = q.replace(/\D/g, "");
+    const tab = st.tab.lm || "members", sub = st.tab.lmSub || "valid", grp = st.tab.lmGrp || "";
+    const sel = st.sel.members || "", [sk, sid] = sel.includes(":") ? sel.split(/:(.*)/s) : ["", ""];
+    const memBy = id => D.members.find(m => m.id === id), kidBy = id => D.kids.find(k => k.id === id);
+    const hit = (name, id, phone) => !q || name.toLowerCase().includes(q) || id.toLowerCase().includes(q) || (qd.length >= 3 && (phone || "").replace(/\D/g, "").includes(qd));
+    const live = D.kids.filter(k => k.state !== "left"), left = D.kids.filter(k => k.state === "left");
+    let list = `<div class="tabs">${[["members", "Члени ГО", D.members.length], ["kids", "Вихованці", live.length], ["left", "🗄 Вибулі", left.length]].map(t =>
+      `<button class="tab ${tab === t[0] ? "on" : ""}" data-lt="${t[0]}">${t[1]}<span class="n">${t[2]}</span></button>`).join("")}</div>`;
+    if (tab === "members") {
+      list += `<div class="chips">${MTABS.map(t => `<button class="chip ${sub === t[0] ? "on" : ""}" data-sub="${t[0]}">${t[1]} · ${D.members.filter(m => m.tab === t[0]).length}</button>`).join("")}
+        <button class="chip" data-reload="1">🔄 Оновити</button></div>`;
+      const ms = D.members.filter(m => (q ? true : m.tab === sub) && hit(m.name, m.id, m.phone))
+        .sort((a, b) => ((a.status === "Активний") === (b.status === "Активний") ? a.name.localeCompare(b.name, "uk") : a.status === "Активний" ? -1 : 1));
+      list += ms.map(m => `<button class="row ${sel === "m:" + m.id ? "sel" : ""}" data-sel="m:${esc(m.id)}" style="${m.status === "Активний" ? "" : "opacity:.55"}">
+        <div class="t"><b>${esc(m.name)}</b><span class="r">${m.tg ? "📱" : "📵"} ${esc(m.id)}</span></div>
+        <div class="s">${m.tab === "other" || q ? esc(m.cat) + " · " : ""}${m.kids.length} дит.${m.fee ? " · " + fmt(m.fee) + "/міс" : ""}${m.status !== "Активний" ? " · " + esc(m.status) : ""}${m.dues > 0 ? " · борг " + fmt(m.dues) : ""}</div></button>`).join("")
+        || `<div class="empty"><b>🔍</b>Нікого не знайдено</div>`;
+    } else {
+      const src = tab === "left" ? left : live;
+      if (grp) list += `<div class="chips"><button class="chip on" data-grp="">👥 ${esc(grp)} ✖</button></div>`;
+      else list += `<div class="chips"><button class="chip" data-reload="1">🔄 Оновити</button></div>`;
+      const ks = src.filter(k => (!grp || k.g === grp || k.extra.includes(grp)) && hit(k.name, k.id, "")).sort((a, b) => a.name.localeCompare(b.name, "uk"));
+      list += ks.map(k => `<button class="row ${sel === "k:" + k.id ? "sel" : ""}" data-sel="k:${esc(k.id)}">
+        <div class="t"><b>${esc(k.name)}</b><span class="r">${esc(k.id)}</span></div>
+        <div class="s">${esc(k.g || "без групи")}${k.state !== "active" && tab !== "left" ? " · " + (KST[k.state] || [k.status])[0] : ""}${tab === "left" && k.leave ? " · вибув " + esc(k.leave) : ""}${k.debt > 0 ? " · борг " + fmt(k.debt) : k.debt < 0 ? " · переплата " + fmt(-k.debt) : ""}</div></button>`).join("")
+        || `<div class="empty"><b>🔍</b>Нікого не знайдено</div>`;
+    }
+    let det;
+    if (sk === "m" && memBy(sid)) {
+      const m = memBy(sid), x = LM.cards["m:" + sid]; if (!x) lmCard("m", sid);
+      const ks = m.kids.map(kidBy).filter(Boolean);
+      det = `<div class="dhead"><div style="font-size:30px">👤</div><div><div class="ttl">${esc(m.name)}</div><div class="yline"></div></div></div>
+        <dl class="meta"><dt>ID</dt><dd>${esc(m.id)} · ${esc(m.cat || "—")} · ${esc(m.status)}${m.stop ? " з " + esc(m.stop) : ""}</dd>
+        <dt>Телефон</dt><dd>${esc(m.phone || "—")}</dd>
+        <dt>Сокіл Цифровий</dt><dd>${m.tg ? "📱 підключено" : "<span class='muted'>📵 не підключено</span>"}</dd>
+        <dt>Внесок</dt><dd>${m.fee ? `<b>${fmt(m.fee)}</b> / міс` : "—"}${m.benefit ? ` · фін. підтримка ${m.benefit}%` : ""}${m.disc > 0 && !m.benefit ? ` · знижка ${m.disc}%` : ""}</dd>
+        <dt>Баланс</dt><dd>${bal(m.dues)}</dd></dl>
+        <div class="actions">${m.tg ? `<button class="btn p" data-dm="1">✉️ Повідомити члену ГО</button>` : `<span class="muted small">📵 Не підключений до «Сокіл Цифровий» — повідомлення не дійде.</span>`}</div>
+        <h3>Діти</h3>${ks.length ? `<div style="overflow-x:auto"><table><tr><th>Дитина</th><th>Група</th><th>Статус</th><th>Документи</th><th class="num">Баланс</th></tr>
+        ${ks.map(k => `<tr class="click" data-sel="k:${esc(k.id)}"><td><b>${esc(k.name)}</b> <span class="muted">${esc(k.id)}</span></td><td>${esc(k.g)}</td><td>${kstBadge(k)}</td><td>${k.docs === "так" ? `<span class="badge b-ok">є</span>` : `<span class="badge b-er">немає</span>`}</td><td class="num">${bal(k.debt)}</td></tr>`).join("")}</table></div>` : `<div class="muted">Немає дітей у реєстрі</div>`}
+        ${!x ? `<div class="muted small" style="margin-top:12px">⏳ Завантажую довірених осіб і звернення…</div>` : `
+        <h3>Довірені особи</h3>${x.trusted.length ? x.trusted.map(t => `<div>🤝 ${esc(t.name)} ${t.tg ? "📱" : "📵"} <span class="muted small">· ${esc(t.perms.join(", ") || "без дозволів")}</span></div>`).join("") : `<div class="muted">Немає</div>`}
+        <h3>Повідомлення від «Сокіл Цифровий»</h3>${x.dms.length ? x.dms.map(d => `<div style="margin:4px 0"><i class="muted">${esc(d.ts)}</i> — ${esc(d.text)} <span class="muted small">· ${esc(d.st)}</span></div>`).join("") : `<div class="muted">Не надсилали</div>`}
+        <h3>Звернення</h3>${x.appeals.length ? x.appeals.map(a => `<div style="margin:4px 0"><a href="#" data-rid="${a.rid}">${esc(a.num)}</a> · ${esc(a.kind)} · ${esc(a.subject)} · ${esc(a.when)} ${badge(a.status)}</div>`).join("") : `<div class="muted">Немає</div>`}`}`;
+    } else if (sk === "k" && kidBy(sid)) {
+      const k = kidBy(sid), x = LM.cards["k:" + sid], m = memBy(k.member); if (!x) lmCard("k", sid);
+      det = `<div class="dhead"><div style="font-size:30px">⚽</div><div><div class="ttl">${esc(k.name)}</div><div class="yline"></div></div></div>
+        <dl class="meta"><dt>ID</dt><dd>${esc(k.id)}${k.num ? " · ігровий № " + esc(k.num) : ""}</dd>
+        <dt>Член ГО</dt><dd>${m ? `<a href="#" data-sel="m:${esc(m.id)}">${esc(m.name)}</a> (${esc(m.id)})` : esc(k.member || "—")}</dd>
+        <dt>Народження</dt><dd>${esc(k.dob || "—")}${ageOf(k.dob) ? " · " + ageOf(k.dob) : ""}</dd>
+        <dt>Група</dt><dd>${esc(k.g || "без групи")}${k.extra.length ? ` <span class="muted">+ ${esc(k.extra.join(", "))}</span>` : ""}</dd>
+        ${x ? `<dt>Тренери</dt><dd>${Object.entries(x.coaches).map(([g, cs]) => `${Object.keys(x.coaches).length > 1 ? esc(g) + ": " : ""}${esc(cs.join(", ") || "—")}`).join("<br>")}</dd>` : ""}
+        <dt>Статус</dt><dd>${kstBadge(k)}${k.enroll && k.state !== "pending" ? ` · зарахування ${esc(k.enroll)}` : ""}${k.leave ? ` · відрахування ${esc(k.leave)}` : ""}${x && x.susp.from ? `<br><span class="muted small">Призупинено ${esc(x.susp.from)}${x.susp.to ? "–" + esc(x.susp.to) : ""}${x.susp.why ? " · " + esc(x.susp.why) : ""}</span>` : ""}</dd>
+        <dt>Документи</dt><dd>${k.docs === "так" ? `<span class="badge b-ok">є</span>` : `<span class="badge b-er">немає</span>`}</dd>
+        <dt>Баланс</dt><dd>${bal(k.debt)}</dd></dl>
+        ${!x ? `<div class="muted small" style="margin-top:12px">⏳ Завантажую фінанси…</div>` : `
+        <h3>Фінанси за сезон</h3>${x.months.length ? `<div style="overflow-x:auto"><table><tr><th>Місяць</th><th class="num">Нараховано</th><th class="num">Сплачено</th><th>Дата оплати</th><th class="num">Борг</th></tr>
+          ${x.months.map(r => `<tr style="${r.cur ? "font-weight:700" : ""}"><td>${esc(r.m)}${r.cur ? " ←" : ""}</td><td class="num">${r.acc ? fmt(r.acc) : "—"}</td><td class="num">${r.paid ? fmt(r.paid) : "—"}</td><td>${esc(r.dates || "")}</td><td class="num">${r.bal > 0 ? `<span style="color:var(--er)">${fmt(r.bal)}</span>` : r.bal < 0 ? `<span style="color:var(--ok)">${fmt(r.bal)}</span>` : "0"}</td></tr>`).join("")}</table></div>
+          <div class="muted small">Мінус — сплачено наперед. Дані таблиці оплат (оновлюються щохвилини).</div>` : `<div class="muted">У таблиці оплат дитини немає</div>`}
+        ${x.first.length ? `<h3>Перший внесок</h3>${x.first.map(f => `<div>📅 ${esc(f.enroll)} · ${esc(f.month)} · ${esc(f.share)}%${f.sum ? " · " + esc(f.sum) + " грн" : ""} · ${esc(f.status || "—")}</div>`).join("")}` : ""}
+        <h3>Перерахунки (відсутність, хвороба)</h3>${x.claims.length ? `<div style="overflow-x:auto"><table><tr><th>Подано</th><th>Вид</th><th>Період</th><th>Рішення</th><th class="num">Сума</th></tr>
+          ${x.claims.map(r => `<tr><td>${esc(r.date)}</td><td>${esc(r.kind)}</td><td>${esc(r.period)}</td><td>${esc(r.decision || r.status || "—")}</td><td class="num">${esc(r.amount || "—")}</td></tr>`).join("")}</table></div>` : `<div class="muted">Не було</div>`}`}`;
+    } else {
+      const act = D.kids.filter(k => k.state === "active"), conn = act.filter(k => (memBy(k.member) || {}).tg).length;
+      const am = D.members.filter(m => m.status === "Активний");
+      const ben = act.filter(k => (memBy(k.member) || {}).benefit).length;
+      det = `<div class="grid g3">
+        <div class="card kpi"><div class="l">Членів ГО (активних)</div><div class="v">${am.length}</div><div class="d">${MTABS.map(t => t[1].toLowerCase() + " " + am.filter(m => m.tab === t[0]).length).join(" · ")}</div></div>
+        <div class="card kpi"><div class="l">Вихованці</div><div class="v">${act.length}</div><div class="d">очікують ${D.kids.filter(k => k.state === "pending").length} · призупинені ${D.kids.filter(k => k.state === "suspended").length} · вибулі ${left.length}</div></div>
+        <div class="card kpi y"><div class="l">Підключено до Сокіл Цифровий</div><div class="v">${act.length ? Math.round(conn / act.length * 100) : 0}%</div><div class="d">${conn} з ${act.length} дітей · з фін. підтримкою ${ben}</div></div></div>
+        <h2>Групи</h2><div style="overflow-x:auto"><table><tr><th>Група</th><th>Старший тренер</th><th class="num">Активні</th><th class="num">Очікують</th><th class="num">Призуп.</th><th class="num">Підключено</th><th class="num">Борг</th></tr>
+        ${D.groups.map(G => `<tr class="click" data-g="${esc(G.g)}"><td><b>${esc(G.g)}</b></td><td>${esc(G.senior || "—")}</td><td class="num">${G.active}</td><td class="num">${G.pending || "—"}</td><td class="num">${G.susp || "—"}</td><td class="num">${G.active ? Math.round(G.conn / G.active * 100) + "%" : "—"}</td><td class="num">${G.debt ? fmt(G.debt) : "—"}</td></tr>`).join("")}</table></div>
+        <p class="muted small">Оновлено о ${esc(D.updated)}${D.failed ? " · ⚠️ не вдалося завантажити — «🔄 Оновити»" : ""}. Пошук угорі — прізвище, ID або телефон. Натисніть групу — її діти.</p>`;
+    }
+    split(c, list, det, !!sel);
+    c.querySelectorAll("[data-lt]").forEach(b => b.onclick = () => { st.tab.lm = b.dataset.lt; st.tab.lmGrp = ""; render(); });
+    c.querySelectorAll("[data-sub]").forEach(b => b.onclick = () => { st.tab.lmSub = b.dataset.sub; render(); });
+    c.querySelectorAll("[data-reload]").forEach(b => b.onclick = () => { LM.data = null; LM.cards = {}; render(); });
+    c.querySelectorAll("[data-grp]").forEach(b => b.onclick = () => { st.tab.lmGrp = ""; render(); });
+    c.querySelectorAll("[data-g]").forEach(b => b.onclick = () => { st.tab.lm = "kids"; st.tab.lmGrp = b.dataset.g; st.sel.members = null; render(); });
+    c.querySelectorAll("[data-sel]").forEach(b => b.onclick = e => { e.preventDefault(); go("members", b.dataset.sel); });
+    c.querySelectorAll("[data-rid]").forEach(a => a.onclick = e => { e.preventDefault(); go("inbox", Number(a.dataset.rid)); });
+    const dm = c.querySelector("[data-dm]");
+    if (dm) dm.onclick = () => { const m = memBy(sid); dmModal(m, r => { toast(r.note); LM.cards["m:" + sid] = r.card; render(); }); };
   };
 }
 
