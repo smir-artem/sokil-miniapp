@@ -51,6 +51,10 @@ a{color:inherit}
 /* ── основна частина ── */
 .main{display:flex;flex-direction:column;min-width:0;min-height:0}
 .top{display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--line);background:var(--panel)}
+/* 2.60.1: повний екран у Telegram — кнопки Telegram (⋮ ✕) угорі праворуч; на Windows вони перекривали ⛶. Відступ — за
+   безпечною зоною Telegram (Bot API 8.0), а на комп'ютері ще й запас праворуч; ⛶ тепер ліворуч від назви розділу. */
+body.tgfs .top{padding-top:calc(12px + var(--tg-content-safe-area-inset-top, 0px) + var(--tg-safe-area-inset-top, 0px));
+  padding-right:calc(20px + max(var(--tg-content-safe-area-inset-right, 0px), 110px))}
 .top h1{margin:0;font-weight:900;font-style:italic;font-size:20px;text-transform:uppercase;letter-spacing:.2px;white-space:nowrap}
 .top .sp{flex:1}
 .search{display:flex;align-items:center;gap:6px;background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:6px 10px;min-width:220px}
@@ -195,12 +199,12 @@ pre.out{background:var(--card2);border:1px solid var(--line);border-radius:10px;
   </aside>
   <main class="main">
     <header class="top">
+      <button class="iconbtn" id="fsBtn" title="На весь екран / згорнути">⛶</button>
       <h1 id="title">Головна</h1>
       <span class="demo-flag" title="Дані вигадані; дії нічого не змінюють у системі">ДЕМО</span>
       <span class="sp"></span>
       <label class="search"><span>🔎</span><input id="q" placeholder="Пошук: член ГО, дитина, № картки…" autocomplete="off"></label>
       <button class="iconbtn" id="themeBtn" title="Тема">🌙 Темна</button>
-      <button class="iconbtn" id="fsBtn" title="На весь екран">⛶</button>
     </header>
     <section class="content" id="content"></section>
   </main>
@@ -1325,6 +1329,9 @@ function setTheme(t) {
     try { tg.ready(); tg.expand(); } catch (e) {}
     const u = tg.initDataUnsafe && tg.initDataUnsafe.user; if (u) $("#who").textContent = (u.first_name || "") + " " + (u.last_name || "") + (LIVE ? "" : " · демо");
   }
+  const fsMark = () => { try { document.body.classList.toggle("tgfs", !!(tg && tg.isFullscreen)); $("#fsBtn").textContent = tg && tg.isFullscreen ? "🗗" : "⛶"; } catch (e) {} };
+  if (tg && tg.onEvent) { try { tg.onEvent("fullscreenChanged", fsMark); tg.onEvent("contentSafeAreaChanged", fsMark); } catch (e) {} }
+  fsMark();
   $("#fsBtn").onclick = () => {
     if (tg && tg.requestFullscreen && tg.isVersionAtLeast && tg.isVersionAtLeast("8.0")) { try { tg.isFullscreen ? tg.exitFullscreen() : tg.requestFullscreen(); return; } catch (e) {} }
     const d = document; if (d.fullscreenElement) d.exitFullscreen && d.exitFullscreen(); else d.documentElement.requestFullscreen && d.documentElement.requestFullscreen().catch(() => toast("Повний екран недоступний"));
