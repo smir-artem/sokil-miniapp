@@ -386,7 +386,7 @@ function setHash() { const s = st.sel[st.sec]; try { history.replaceState(null, 
 /* ═══════════════════════════ МЕНЮ ═══════════════════════════ */
 const SECTIONS = [
   ["home","🏠","Головна"], ["inbox","📥","Скринька"], ["appeals","📨","Звернення"], ["members","📋","Склад ГО"],
-  ["groups","👥","Групи й тренери"], ["finance","💰","Фінанси"], ["occupancy","🏟","Зайнятість"], ["newcomers","🆕","Новенькі"],
+  ["groups","👥","Персонал"], /* 2.62.0: замість «Групи й тренери» (групи — у «📋 Склад ГО») */ ["finance","💰","Фінанси"], ["occupancy","🏟","Зайнятість"], ["newcomers","🆕","Новенькі"],
   ["reports","📊","Звіти"], ["views","👁","Кабінети й демо"], ["tech","🛠","Технічне"], ["settings","🔔","Налаштування"],
 ];
 let counts = function () {
@@ -417,8 +417,8 @@ function render() {
   c.className = "content"; c.scrollTop = 0;
   (VIEWS[st.sec] || (() => c.innerHTML = ""))(c);
   const nl = c.querySelector(".pane.list"); if (nl && keep) nl.scrollTop = keep;
-  if (LIVE && !["home", "inbox", "settings", "members", "finance"].includes(st.sec))  // 2.33.0: решта розділів — поки демо (2.56.0: 📋 Склад ГО — справжні)
-    c.insertAdjacentHTML("afterbegin", `<div class="card" style="border-left:4px solid #FFEC02;margin-bottom:12px;grid-column:1/-1">🧪 <b>Демо-дані.</b> Цей розділ підключимо до справжніх даних згодом. Справжні дані зараз — у «🏠 Головна», «📥 Скринька», «📋 Склад ГО» і «💰 Фінанси».</div>`);
+  if (LIVE && !["home", "inbox", "settings", "members", "finance", "groups"].includes(st.sec))  // 2.33.0: решта розділів — поки демо (2.56.0: 📋 Склад ГО — справжні)
+    c.insertAdjacentHTML("afterbegin", `<div class="card" style="border-left:4px solid #FFEC02;margin-bottom:12px;grid-column:1/-1">🧪 <b>Демо-дані.</b> Цей розділ підключимо до справжніх даних згодом. Справжні дані зараз — у «🏠 Головна», «📥 Скринька», «📋 Склад ГО», «👥 Персонал» і «💰 Фінанси».</div>`);
   setHash();
 }
 function split(c, listHtml, detailHtml, hasSel) {
@@ -1113,6 +1113,8 @@ if (LIVE) {
         ${x.first.length ? `<h3>Перший внесок</h3>${x.first.map(f => `<div>📅 ${esc(f.enroll)} · ${esc(f.month)} · ${esc(f.share)}%${f.sum ? " · " + esc(f.sum) + " грн" : ""} · ${esc(f.status || "—")}</div>`).join("")}` : ""}
         <h3>Перерахунки (відсутність, хвороба)</h3>${x.claims.length ? `<div style="overflow-x:auto"><table><tr><th>Подано</th><th>Вид</th><th>Період</th><th>Рішення</th><th class="num">Сума</th></tr>
           ${x.claims.map(r => `<tr><td>${esc(r.date)}</td><td>${esc(r.kind)}</td><td>${esc(r.period)}</td><td>${esc(r.decision || r.status || "—")}</td><td class="num">${esc(r.amount || "—")}</td></tr>`).join("")}</table></div>` : `<div class="muted">Не було</div>`}`}`;
+    } else if (grp && tab !== "members") {  // 2.62.0: обрано групу — її картка
+      det = groupCardHtml(grp, D);
     } else {
       const act = D.kids.filter(k => k.state === "active"), conn = act.filter(k => (memBy(k.member) || {}).tg).length;
       const am = D.members.filter(m => m.status === "Активний");
@@ -1359,6 +1361,93 @@ if (LIVE) {
     c.querySelectorAll("[data-card]").forEach(el => el.onclick = () => go("inbox", Number(el.dataset.card)));
     c.querySelectorAll("[data-att]").forEach(el => el.onclick = () => { st.tab.lm = "kids"; st.tab.lmGrp = ""; st.tab.lmProb = true; st.sel.members = null; go("members"); });
   };
+}
+
+/* ═══════════════════════════ LIVE: 👥 Персонал (2.62.0) ═══════════════════════════ */
+const LS = {data: null, loading: false, cards: {}, pend: {}};
+const STABS = [["all", "Усі"], ["coach", "Тренери"], ["mgmt", "Керівництво"], ["other", "Інші посади"]];
+async function lsLoad() {
+  if (LS.loading) return; LS.loading = true;
+  const r = await call("staff", {}); LS.loading = false; LS.data = r || {people: [], failed: true};
+  if (st.sec === "groups") render();
+}
+async function lsCard(id) {
+  if (LS.pend[id]) return; LS.pend[id] = true;
+  const r = await call("staffcard", {id}); LS.pend[id] = false;
+  if (r) { LS.cards[id] = r; if (st.sec === "groups") render(); }
+}
+if (LIVE) {
+  VIEWS.groups = c => {
+    if (L.denied) { c.innerHTML = `<div class="empty"><b>🔒</b>${esc(L.denied)}</div>`; return; }
+    if (!LS.data) { c.innerHTML = `<div class="empty"><b>⏳</b>Завантажую персонал…</div>`; lsLoad(); return; }
+    const P = LS.data.people, tab = st.tab.staff || "all", q = (st.q || "").toLowerCase(), qd = q.replace(/\D/g, "");
+    const sel = st.sel.groups || "";
+    const inTab = x => tab === "all" || (tab === "mgmt" ? x.mgmt : x.cat === tab);
+    const hit = x => !q || x.name.toLowerCase().includes(q) || x.pos.join(" ").toLowerCase().includes(q) || (qd.length >= 3 && x.phone.replace(/\D/g, "").includes(qd));
+    let list = `<div class="tabs">${STABS.map(s => `<button class="tab ${tab === s[0] ? "on" : ""}" data-st="${s[0]}">${s[1]}<span class="n">${P.filter(x => !x.fired && (s[0] === "all" || (s[0] === "mgmt" ? x.mgmt : x.cat === s[0]))).length}</span></button>`).join("")}</div>
+      <div class="chips"><button class="chip" data-sreload="1">🔄 Оновити</button></div>`;
+    list += P.filter(x => (q || inTab(x)) && hit(x)).map(x => `<button class="row ${sel === x.id ? "sel" : ""}" data-ssel="${esc(x.id)}" style="${x.fired ? "opacity:.5" : ""}">
+      <div class="t"><b>${esc(x.name)}</b><span class="r">${x.tg ? "📱" : "📵"}</span></div>
+      <div class="s">${esc(x.pos.join(", ") || "—")}${x.groups.length ? " · " + esc([...new Set(x.groups.map(g => g.g))].join(", ")) : ""}${x.fired ? " · звільнений" : ""}</div></button>`).join("") || `<div class="empty"><b>🔍</b>Нікого не знайдено</div>`;
+    let det;
+    const x = P.find(y => y.id === sel);
+    if (x) {
+      const k = LS.cards[x.id]; if (!k) lsCard(x.id);
+      const coach = x.cat === "coach" || x.groups.length;
+      det = `<div class="dhead"><div style="font-size:30px">${coach ? "👟" : x.mgmt ? "🏛" : "👤"}</div><div><div class="ttl">${esc(x.name)}</div><div class="yline"></div></div></div>
+        <dl class="meta"><dt>Посади</dt><dd>${esc(x.pos.join(", ") || "—")}</dd><dt>Рівень</dt><dd>${esc(x.level)}</dd>
+        ${x.area ? `<dt>Ділянка</dt><dd>${esc(x.area)}</dd>` : ""}<dt>Телефон</dt><dd>${esc(x.phone || "—")}</dd>
+        <dt>Сокіл Цифровий</dt><dd>${x.tg ? "📱 підключено" : "<span class='muted'>📵 не підключено</span>"}</dd>
+        ${x.status ? `<dt>Статус</dt><dd>${esc(x.status)}</dd>` : ""}${x.note ? `<dt>Примітка</dt><dd>${esc(x.note)}</dd>` : ""}</dl>`;
+      if (coach) {
+        det += `<h3>Групи</h3>${x.groups.length ? x.groups.map(g => `<div style="margin:3px 0"><a href="#" data-grp="${esc(g.g)}">👥 ${esc(g.g)}</a> <span class="muted small">· ${esc(g.role)}</span></div>`).join("") : `<div class="muted">Немає закріплених груп</div>`}
+          ${x.subs.length ? `<h3>🔄 На заміну</h3>${x.subs.map(s => `<div>👥 ${esc(s.g)} · ${esc(s.from.split("-").reverse().join("."))}–${esc(s.to.split("-").reverse().join("."))}</div>`).join("")}` : ""}`;
+        if (!k) det += `<div class="muted small" style="margin-top:10px">⏳ Рахую дисципліну відміток…</div>`;
+        else {
+          const D = k.disc || {};
+          det += `<h3>📝 Відмітки відвідування</h3><div style="overflow-x:auto"><table><tr><th></th><th class="num">Занять</th><th class="num">Не відмічено</th><th class="num">Постфактум</th><th class="num">Виправлень</th></tr>
+            ${[["w", "Останні 7 днів"], ["m", "Останні 30 днів"]].map(([kk, lbl]) => { const v = D[kk] || {}; return `<tr><td>${lbl}</td><td class="num">${v.sessions ?? "—"}</td><td class="num">${v.unmarked ? `<b style="color:var(--er)">${v.unmarked}</b>` : "0"}</td><td class="num">${v.pf ? `<b style="color:var(--wr)">${v.pf}</b>` : "0"}</td><td class="num">${v.fix || 0}</td></tr>`; }).join("")}</table></div>
+            ${D.m && D.m.list && D.m.list.length ? `<div class="small muted">Не відмічено: ${esc(D.m.list.join(", "))}${D.m.unmarked > D.m.list.length ? " …" : ""}</div>` : ""}
+            <div class="muted small">Заняття — тренування й ігри його груп у календарі (до вчора). Постфактум — тренування внесене після початку (порушення).</div>
+            ${k.indiv ? `<h3>💵 Індивідуальні · цей місяць</h3><div>${k.indiv.n ? `${k.indiv.n} зан. · ${esc(k.indiv.hours)} · до оплати <b>${fmt(k.indiv.sum)}</b>` : `<span class="muted">Немає</span>`}</div>` : ""}`;
+        }
+      }
+      det += `<div class="muted small" style="margin-top:14px">💼 Заробітна плата з'явиться тут, коли буде готовий модуль зарплати.</div>`;
+    } else {
+      const act = P.filter(y => !y.fired);
+      det = `<div class="grid g3">
+        <div class="card kpi"><div class="l">Персонал</div><div class="v">${act.length}</div><div class="d">тренерів ${act.filter(y => y.cat === "coach").length} · керівництво ${act.filter(y => y.mgmt).length} · інші ${act.filter(y => y.cat === "other" && !y.mgmt).length}</div></div>
+        <div class="card kpi"><div class="l">Підключено до Сокіл Цифровий</div><div class="v">${act.length ? Math.round(act.filter(y => y.tg).length / act.length * 100) : 0}%</div><div class="d">${act.filter(y => y.tg).length} з ${act.length}</div></div>
+        <div class="card kpi"><div class="l">На заміні зараз</div><div class="v">${act.filter(y => y.subs.length).length}</div></div></div>
+        <p class="muted small" style="margin-top:12px">Дані — аркуш «Персонал СФК Сокіл» (додавати людей і посади — там). Оберіть людину зліва. Групи й діти — у «📋 Склад ГО».</p>`;
+    }
+    split(c, list, det, !!sel);
+    c.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { st.tab.staff = b.dataset.st; render(); });
+    c.querySelectorAll("[data-sreload]").forEach(b => b.onclick = () => { LS.data = null; LS.cards = {}; render(); });
+    c.querySelectorAll("[data-ssel]").forEach(b => b.onclick = () => go("groups", b.dataset.ssel));
+    c.querySelectorAll("[data-grp]").forEach(a => a.onclick = e => { e.preventDefault(); st.tab.lm = "kids"; st.tab.lmGrp = a.dataset.grp; st.tab.lmProb = false; st.sel.members = null; go("members"); });
+  };
+}
+// 2.62.0: картка групи в «📋 Склад ГО» (коли обрано групу і не відкрито дитину)
+const LG = {cards: {}, pend: {}};
+async function lgCard(g) {
+  if (LG.pend[g]) return; LG.pend[g] = true;
+  const r = await call("group", {g}); LG.pend[g] = false;
+  if (r) { LG.cards[g] = r; if (st.sec === "members") render(); }
+}
+function groupCardHtml(g, D) {
+  const G = (D.groups || []).find(x => x.g === g) || {}, k = LG.cards[g]; if (!k) lgCard(g);
+  return `<div class="dhead"><div style="font-size:30px">👥</div><div><div class="ttl">${esc(g)}</div><div class="yline"></div></div></div>
+    <div class="grid g4" style="margin-top:6px">
+      <div class="card kpi"><div class="l">Активні</div><div class="v">${G.active ?? "—"}</div><div class="d">${G.pending ? `⏳ очікують ${G.pending} · ` : ""}${G.susp ? `⏸ ${G.susp}` : ""}</div></div>
+      <div class="card kpi"><div class="l">Підключено</div><div class="v">${G.active ? Math.round(G.conn / G.active * 100) + "%" : "—"}</div><div class="d">${G.conn ?? 0} з ${G.active ?? 0}</div></div>
+      <div class="card kpi"><div class="l">Відвідування</div><div class="v">🔴 ${G.red || 0} <span style="font-size:18px">· 🟠 ${G.orange || 0}</span></div></div>
+      <div class="card kpi ${G.debt ? "y" : ""}"><div class="l">Борг групи</div><div class="v">${G.debt ? fmt(G.debt) : "—"}</div></div></div>
+    ${!k ? `<div class="muted small" style="margin-top:12px">⏳ Завантажую тренерів і розклад…</div>` : `
+    <h3>Тренери</h3>${k.coaches.length ? k.coaches.map(x => `<div style="margin:3px 0">👟 <b>${esc(x.name)}</b> <span class="muted small">· ${esc(x.role)} ${x.tg ? "📱" : "📵"}</span></div>`).join("") : `<div class="muted">⚠️ Тренера не закріплено</div>`}
+    ${k.subs.length ? `<h3>🔄 На заміну</h3>${k.subs.map(s => `<div>${esc(s.name)} · ${esc(s.from.split("-").reverse().join("."))}–${esc(s.to.split("-").reverse().join("."))}</div>`).join("")}` : ""}
+    <h3>Розклад на 7 днів</h3>${k.week === null ? `<div class="muted">Календар зараз недоступний</div>` : k.week.length ? k.week.map(e => `<div class="ev"><span class="tm">${esc(e.d)}</span><span>${e.kind === "game" ? "🏟" : "⚽"} ${esc(e.t)} · ${esc(e.title)}</span><span class="muted">${esc(e.where)}</span></div>`).join("") : `<div class="muted">Подій немає</div>`}`}
+    <p class="muted small" style="margin-top:12px">Діти групи — зліва. Натисніть дитину — її картка.</p>`;
 }
 
 function theme() { return document.documentElement.dataset.theme === "light" ? "light" : "dark"; }
