@@ -41,6 +41,7 @@
     ".swc-m .h{text-align:right}.swc-m .s{min-width:70px;text-align:center;font-weight:700;font-size:17px;background:var(--k);color:var(--y);border-radius:6px;padding:3px 8px}",
     ".swc-m .s.t{background:var(--g);color:var(--k);font-weight:500;font-size:14px}.swc-m .s.none{background:none;color:var(--m);font-weight:400}.swc-m .s.live{background:#2e7d32;color:#fff;font-size:13px}",
     ".swc-meta{grid-column:1/4;font-size:12px;color:var(--m);text-align:center}",
+    ".swc-wm.clk,.swc-sm.clk{cursor:pointer}.swc-wm.clk:hover,.swc-sm.clk:hover{background:#fafafa}.swc-wm .swc-ev,.swc-sm .swc-ev{grid-column:1/-1;margin-top:6px;cursor:default}.swc-wm.open .swc-ev,.swc-sm.open .swc-ev{display:block}",
     ".swc-ev{grid-column:1/4;display:none;font-size:13px;border-top:1px dashed #ddd;padding-top:6px}.swc-m.open .swc-ev{display:block}",
     ".swc-ev div{display:grid;grid-template-columns:1fr 40px 1fr;gap:6px}.swc-ev .h{text-align:right}",
     ".swc-badge{display:inline-block;background:#fff3cd;color:#7a5b00;border-radius:4px;padding:0 5px;font-size:11px}",
@@ -182,6 +183,18 @@
     }).join("");
   }
 
+  function evBlock(m, always) {  // події протоколу (голи, картки з хвилинами); always — і для матчу без подій
+    if (!m.events || !m.events.length) {
+      return always ? '<div class="swc-ev"><div style="display:block;text-align:center;color:var(--m)">' + esc(m.tech ? m.tech : "Голів і карток немає") + "</div></div>" : "";
+    }
+    return '<div class="swc-ev">' + m.events.map(function (e) {
+      var ic = { goal: "⚽", own: "⚽ (авт.)", yellow: "🟨", red: "🟥" }[e.type] || "";
+      var who = (e.pid ? '<a class="lnk" data-player="' + esc(e.pid) + '">' + esc(e.player) + "</a>" : esc(e.player)) + " " + ic + (e.pen ? " (пен.)" : "");
+      var mn = e.min != null ? e.min + "’" : "";
+      return e.side === "h" ? '<div><span class="h">' + who + "</span><span>" + mn + "</span><span></span></div>"
+        : '<div><span></span><span>' + mn + "</span><span>" + who + "</span></div>";
+    }).join("") + "</div>";
+  }
   function matchRow(m, mode) {  // mode: "" — за датами; "round" — у раунді плей-офф; "tour" — у турі
     var inRound = mode === "round";
     var s, cls = "s";
@@ -194,16 +207,7 @@
     if (m.time && !mode) meta.push(esc(m.time));
     if (m.status === "played" && !m.approved) meta.push('<span class="swc-badge">протокол на погодженні</span>');
     if (m.tech) meta.push(esc(m.tech));
-    var ev = "";
-    if (m.events && m.events.length) {
-      ev = '<div class="swc-ev">' + m.events.map(function (e) {
-        var ic = { goal: "⚽", own: "⚽ (авт.)", yellow: "🟨", red: "🟥" }[e.type] || "";
-        var who = (e.pid ? '<a class="lnk" data-player="' + esc(e.pid) + '">' + esc(e.player) + "</a>" : esc(e.player)) + " " + ic + (e.pen ? " (пен.)" : "");
-        var mn = e.min != null ? e.min + "’" : "";
-        return e.side === "h" ? '<div><span class="h">' + who + "</span><span>" + mn + "</span><span></span></div>"
-          : '<div><span></span><span>' + mn + "</span><span>" + who + "</span></div>";
-      }).join("") + "</div>";
-    }
+    var ev = m.events && m.events.length ? evBlock(m) : "";
     return '<div class="swc-m"><div class="h">' + esc(team(m.home).name) + " " + logo(team(m.home)) + '</div><div class="' + cls + '">' + s +
       "</div><div>" + logo(team(m.away)) + esc(team(m.away).name) + "</div>" + (meta.length ? '<div class="swc-meta">' + meta.join(" · ") + "</div>" : "") + ev + "</div>";
   }
@@ -409,7 +413,17 @@
     this.side = el.getAttribute("data-view") === "sidebar";  // вузька версія для сайдбару
     this.link = el.getAttribute("data-link") || "";
     var self = this;
+    this.open = {};   // розкриті протоколи (id матчу) — лишаються розкритими після автооновлення
     el.addEventListener("click", function (e) {
+      var pl = e.target.closest ? e.target.closest("[data-player]") : null;
+      if (pl && el.contains(pl)) { DATA = CUR; showPlayer(pl.getAttribute("data-player")); e.stopPropagation(); return; }
+      var row = e.target.closest ? e.target.closest("[data-mid]") : null;
+      if (row && el.contains(row)) {
+        var id = row.getAttribute("data-mid");
+        if (self.open[id]) delete self.open[id]; else self.open[id] = 1;
+        row.classList.toggle("open", !!self.open[id]);
+        return;
+      }
       var t = e.target.closest ? e.target.closest("[data-wcat]") : null;
       if (!t || !el.contains(t)) return;
       self.cat = t.getAttribute("data-wcat");
@@ -456,13 +470,14 @@
       if (m.tour != null) meta.push(m.tour + " тур");
       if (m.stage && !self.side) meta.push(m.stage);
       if (m.tech) meta.push(m.tech);
+      var clk = played ? " clk" + (self.open[m.id] ? " open" : "") : "", at = played ? ' data-mid="' + esc(m.id) + '"' : "", pv = played ? evBlock(m, true) : "";
       if (self.side) {
-        h += '<div class="swc-sm">' + left + '<div class="n">' + esc(team(m.home).name) + "<br>" + esc(team(m.away).name) + "</div>" + mid +
-          '<div class="swc-wmeta">' + esc(meta.join(" · ")) + "</div></div>";
+        h += '<div class="swc-sm' + clk + '"' + at + ">" + left + '<div class="n">' + esc(team(m.home).name) + "<br>" + esc(team(m.away).name) + "</div>" + mid +
+          '<div class="swc-wmeta">' + esc(meta.join(" · ")) + "</div>" + pv + "</div>";
         return;
       }
-      h += '<div class="swc-wm">' + left + '<div class="n"><span>' + esc(team(m.home).name) + '</span><span class="d"> — </span><span>' + esc(team(m.away).name) +
-        "</span></div>" + mid + '<div class="swc-wmeta">' + esc(meta.join(" · ")) + "</div></div>";
+      h += '<div class="swc-wm' + clk + '"' + at + ">" + left + '<div class="n"><span>' + esc(team(m.home).name) + '</span><span class="d"> — </span><span>' + esc(team(m.away).name) +
+        "</span></div>" + mid + '<div class="swc-wmeta">' + esc(meta.join(" · ")) + "</div>" + pv + "</div>";
     });
     if (this.side) h += (this.link ? '<div class="swc-more"><a href="' + esc(this.link) + '">Увесь розклад</a></div>' : "") + "</div>";
     else h += '<div class="swc-foot">' + (d.updated ? "Останні зміни: " + esc(d.updated) + ". " : "") + "Дані — система турніру Sokil Winter Cup.</div></div>";
