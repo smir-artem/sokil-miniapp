@@ -417,8 +417,8 @@ function render() {
   c.className = "content"; c.scrollTop = 0;
   (VIEWS[st.sec] || (() => c.innerHTML = ""))(c);
   const nl = c.querySelector(".pane.list"); if (nl && keep) nl.scrollTop = keep;
-  if (LIVE && !["inbox", "settings", "members", "finance"].includes(st.sec))  // 2.33.0: решта розділів — поки демо (2.56.0: 📋 Склад ГО — справжні)
-    c.insertAdjacentHTML("afterbegin", `<div class="card" style="border-left:4px solid #FFEC02;margin-bottom:12px;grid-column:1/-1">🧪 <b>Демо-дані.</b> Цей розділ підключимо до справжніх даних згодом. Справжні дані зараз — у «📥 Скринька», «📋 Склад ГО» і «💰 Фінанси».</div>`);
+  if (LIVE && !["home", "inbox", "settings", "members", "finance"].includes(st.sec))  // 2.33.0: решта розділів — поки демо (2.56.0: 📋 Склад ГО — справжні)
+    c.insertAdjacentHTML("afterbegin", `<div class="card" style="border-left:4px solid #FFEC02;margin-bottom:12px;grid-column:1/-1">🧪 <b>Демо-дані.</b> Цей розділ підключимо до справжніх даних згодом. Справжні дані зараз — у «🏠 Головна», «📥 Скринька», «📋 Склад ГО» і «💰 Фінанси».</div>`);
   setHash();
 }
 function split(c, listHtml, detailHtml, hasSel) {
@@ -1313,6 +1313,54 @@ if (LIVE) {
   function bindFinTop(c) { c.querySelectorAll("[data-ftab]").forEach(b => b.onclick = () => { st.tab.fin = b.dataset.ftab; render(); }); }
 }
 
+/* ═══════════════════════════ LIVE: 🏠 Головна (2.61.0) ═══════════════════════════ */
+const LH = {data: null, loading: false};
+async function lhLoad() {
+  if (LH.loading) return; LH.loading = true;
+  const r = await call("home", {}); LH.loading = false; LH.data = r || {failed: true};
+  if (r && r.inbox) { L.counts = {...L.counts, new: r.inbox.open, late: r.inbox.late}; }
+  if (st.sec === "home") render();
+}
+if (LIVE) {
+  VIEWS.home = c => {
+    if (L.denied) { c.innerHTML = `<div class="empty"><b>🔒</b>${esc(L.denied)}</div>`; return; }
+    if (!LH.data) { c.innerHTML = `<div class="empty"><b>⏳</b>Збираю головне…</div>`; lhLoad(); return; }
+    const H = LH.data;
+    if (H.failed) { c.innerHTML = `<div class="empty"><b>⚠️</b>Не вдалося завантажити. <button class="btn sm" data-hre="1">🔄 Ще раз</button></div>`; c.querySelector("[data-hre]").onclick = () => { LH.data = null; render(); }; return; }
+    const I = H.inbox, F = H.fin, K = H.kids;
+    c.innerHTML = `
+    <div class="toolbar"><span class="muted small">Оновлено о ${esc(H.updated)}</span><button class="chip" data-hre="1">🔄 Оновити</button></div>
+    <div class="grid g4">
+      <div class="card kpi ${I.late ? "y" : ""} click" data-go="inbox"><div class="l">📥 Скринька — відкриті</div><div class="v">${I.open}</div><div class="d">${I.late ? `прострочено: ${I.late}` : "прострочених немає"}</div></div>
+      <div class="card kpi click" data-go="finance"><div class="l">💰 Не сплачено · ${F ? esc(F.month) : ""}</div><div class="v">${F ? fmt(F.debt) : "—"}</div><div class="d">${F && F.total !== null ? `загальний борг на сьогодні: <b style="color:${F.total >= 0.01 ? "var(--er)" : "inherit"}">${fmt(F.total)}</b>` : ""}</div></div>
+      <div class="card kpi click" data-go="members"><div class="l">📋 Вихованців активних</div><div class="v">${K ? K.active : "—"}</div><div class="d">${K ? `підключено до Сокіл Цифровий: ${K.active ? Math.round(K.conn / K.active * 100) : 0}%${K.pending ? ` · ⏳ очікують ${K.pending}` : ""}` : ""}</div></div>
+      <div class="card kpi click" data-att="1"><div class="l">📅 Відвідування</div><div class="v">🔴 ${K ? K.red : "—"} <span style="font-size:20px">· 🟠 ${K ? K.orange : "—"}</span></div><div class="d">давно не ходять · почали пропускати${K && K.yellow ? ` · 🟡 нерівномірно ${K.yellow}` : ""}</div></div>
+    </div>
+    <div class="grid g2" style="margin-top:14px">
+      <div class="card"><h2>Потребує рішення</h2>
+        ${I.items.length ? I.items.map(x => `<button class="row" data-card="${x.rid}"><div class="t"><b>${x.icon} ${esc(x.title)}</b><span class="r">${badge(x.status)}</span></div><div class="s">${esc(x.from)} · ${esc(x.when)}${x.due ? " · строк " + esc(x.due) : ""}</div></button>`).join("") : `<div class="muted">Нічого не чекає ✅</div>`}
+        ${I.open > I.items.length ? `<div style="margin-top:8px"><button class="btn sm" data-go="inbox">Усі ${I.open} у «📥 Скринька»</button></div>` : ""}
+      </div>
+      <div class="card"><h2>Сьогодні на базі</h2>
+        ${H.today === null ? `<div class="muted">Календар «Зайнятість» зараз недоступний.</div>` : H.today.length ? H.today.map(e => `<div class="ev"><span class="tm">${esc(e.t)}</span><span>${e.icon} ${esc(e.what)}</span><span class="muted">${esc(e.where)}</span></div>`).join("") : `<div class="muted">Подій немає</div>`}
+      </div>
+    </div>
+    <div class="grid g2" style="margin-top:14px">
+      <div class="card"><h2>📋 Для інформації <span class="muted small" style="font-weight:600">до ранкового зведення</span></h2>
+        ${H.digest.length ? H.digest.map(d => `<div style="margin:6px 0"><div class="small"><b>${esc(d.kind)}</b> <span class="muted">· ${esc(d.ts.slice(8, 10) + "." + d.ts.slice(5, 7) + " " + d.ts.slice(11, 16))}</span></div><div class="small">${esc(d.text)}</div></div>`).join("") : `<div class="muted">Поки нічого — усе потрапить у зведення о 10:00 (Пн–Пт).</div>`}
+      </div>
+      <div class="card"><h2>🛠 Технічний стан</h2>
+        ${H.tech ? `<div>${esc(H.tech.head)}</div><details style="margin-top:6px"><summary style="cursor:pointer" class="small">Деталі</summary><div class="small" style="white-space:pre-wrap;margin-top:6px">${esc(H.tech.details)}</div></details>
+          <div class="muted small" style="margin-top:6px">Повна перевірка таблиць — /tech у чаті.</div>` : `<div class="muted">Недоступно</div>`}
+      </div>
+    </div>`;
+    c.querySelectorAll("[data-hre]").forEach(b => b.onclick = () => { LH.data = null; render(); });
+    c.querySelectorAll("[data-go]").forEach(el => el.onclick = () => go(el.dataset.go));
+    c.querySelectorAll("[data-card]").forEach(el => el.onclick = () => go("inbox", Number(el.dataset.card)));
+    c.querySelectorAll("[data-att]").forEach(el => el.onclick = () => { st.tab.lm = "kids"; st.tab.lmGrp = ""; st.tab.lmProb = true; st.sel.members = null; go("members"); });
+  };
+}
+
 function theme() { return document.documentElement.dataset.theme === "light" ? "light" : "dark"; }
 function setTheme(t) {
   document.documentElement.dataset.theme = t;
@@ -1349,7 +1397,7 @@ function setTheme(t) {
   const h = decodeURIComponent((location.hash || "").slice(1)); const sp = tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param;
   const [sec, sel] = (h || (sp ? sp.replace("_", "/") : "")).split("/");
   if (sec && SECTIONS.find(s => s[0] === sec)) { st.sec = sec; if (sel) st.sel[sec] = sel; }
-  if (LIVE && !sec) st.sec = "inbox";  // 2.33.0: справжні дані — одразу скринька
+  if (LIVE && !sec) st.sec = "home";  // 2.61.0: справжні дані — з «🏠 Головна» (раніше — зі скриньки)
   if (LIVE && st.sec === "inbox" && st.sel.inbox && !/^\d+$/.test(String(st.sel.inbox))) st.sel.inbox = null;
   render();
 })();
