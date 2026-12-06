@@ -45,7 +45,7 @@
     ".swc-ev{grid-column:1/4;display:none;font-size:13px;border-top:1px dashed #ddd;padding-top:6px}.swc-m.open .swc-ev{display:block}",
     ".swc-ev div{display:grid;grid-template-columns:1fr 40px 1fr;gap:6px}.swc-ev .h{text-align:right}",
     ".swc-badge{display:inline-block;background:#fff3cd;color:#7a5b00;border-radius:4px;padding:0 5px;font-size:11px}",
-    ".swc-dly{color:#b26a00;font-weight:600}.swc-dly2{display:block;color:#b26a00;font-weight:600;font-size:11px;line-height:1.25;margin-top:2px}.swc-wm .wt.dl,.swc-sm .wt.dl{align-items:stretch}.swc-wm .wt.dl i,.swc-sm .wt.dl i{height:auto;min-height:16px}",
+    ".swc-dly{color:#b26a00;font-weight:600}.swc-m .s.paused,.swc-wm .ws.paused,.swc-sm .ws.paused{background:#ffe600;color:#111;font-weight:700;font-size:11px;border-radius:5px;padding:2px 4px}.swc-dly2{display:block;color:#b26a00;font-weight:600;font-size:11px;line-height:1.25;margin-top:2px}.swc-wm .wt.dl,.swc-sm .wt.dl{align-items:stretch}.swc-wm .wt.dl i,.swc-sm .wt.dl i{height:auto;min-height:16px}",
     ".swc-teams{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin-top:10px}",
     ".swc-team{border:1px solid #e5e5e5;border-radius:8px;padding:10px;background:#fff;cursor:pointer;display:flex;align-items:center;gap:8px}",
     ".swc-team img{width:36px;height:36px;object-fit:contain}",
@@ -208,7 +208,7 @@
     } catch (e) { var d = new Date(); return { date: isoDate(d), min: d.getHours() * 60 + d.getMinutes() }; }
   }
   function delayEst() {
-    if (!DATA || DATA.archive || !DATA.categories) return null;
+    if (!DATA || DATA.archive || !DATA.categories || DATA.fc) return null;   // з 0.48.0 прогноз дає система (поля delay / exp)
     var n = kyivNow(), un = [];
     DATA.categories.forEach(function (c) { (c.matches || []).forEach(function (m) { if (m.date === n.date && m.time && m.status === "planned") un.push(m); }); });
     if (!un.length) return null;
@@ -220,19 +220,21 @@
   }
   function delayText(m) {
     if (!m || m.status !== "planned") return "";
+    if (DATA && DATA.fc) return m.delay ? (m.delay > 45 ? "Початок із затримкою понад 45 хв" : "Початок із затримкою ≈" + m.delay + " хв") : "";
     var e = delayEst();
     if (!e || m.date !== e.date) return "";
     return e.d > 45 ? "Початок із затримкою понад 45 хв" : "Початок із затримкою ≈" + e.d + " хв";
   }
   function delayTag(m) {
     var t = delayText(m);
-    return t ? '<span class="swc-dly">⏱ ' + t + (t.indexOf("понад") > 0 ? ", уточнюйте в організаторів" : "") + "</span>" : "";
+    return t ? '<span class="swc-dly">⏱ ' + t + (t.indexOf("понад") > 0 ? ", уточнюйте в організаторів" : m && m.exp ? ", очікується о " + m.exp : "") + "</span>" : "";
   }
   function matchRow(m, mode) {  // mode: "" — за датами; "round" — у раунді плей-офф; "tour" — у турі
     var inRound = mode === "round";
     var s, cls = "s";
     if (m.status === "played") s = esc(m.score) + (m.pens ? '<div style="font-size:11px;font-weight:400">пен. ' + esc(m.pens) + "</div>" : "");
     else if (m.status === "live") { s = "триває"; cls += " live"; }
+    else if (m.status === "paused") { s = "⏸ призупинено"; cls += " paused"; }
     else { s = "–"; cls += " none"; }   // ще не зіграно: прочерк (час — у підписі), як у віджеті розкладу
     var meta = [];
     if (m.stage && !inRound) meta.push(esc(m.stage));
@@ -519,16 +521,17 @@
         } else h += '<div class="swc-day swc-wkday">' + esc(dayTitle(m.date)) + "</div>";
       }
       if (hide) return;
-      var played = m.status === "played", live = m.status === "live", time = esc(m.time || "—");
+      var played = m.status === "played", live = m.status === "live" || m.status === "paused", time = esc(m.time || "—");
       var dt = delayText(m);
       var left = played || live ? '<div class="wt">' + time + "</div>" : '<div class="wt big' + (dt ? " dl" : "") + '"><i></i><span>' + time + (dt ? '<span class="swc-dly2">' + esc(dt) + "</span>" : "") + "</span></div>";
       var mid = played ? '<div class="ws">' + esc(m.score) + (m.pens ? "<small>пен. " + esc(m.pens) + "</small>" : "") + "</div>"
-        : live ? '<div class="ws live">триває</div>' : '<div class="ws none">–</div>';
+        : m.status === "paused" ? '<div class="ws paused">⏸ пауза</div>' : live ? '<div class="ws live">триває</div>' : '<div class="ws none">–</div>';
       var meta = [x.cat];
       if (m.tour != null) meta.push(m.tour + " тур");
       if (m.stage && !self.side) meta.push(m.stage);
       if (m.tech) meta.push(m.tech);
       if (dt && dt.indexOf("понад") > 0) meta.push("уточнюйте в організаторів");
+      else if (dt && m.exp) meta.push("очікується о " + esc(m.exp));
       var clk = played ? " clk" + (self.open[m.id] ? " open" : "") : "", at = played ? ' data-mid="' + esc(m.id) + '"' : "", pv = played ? evBlock(m, true) : "";
       if (self.side) {
         h += '<div class="swc-sm' + clk + '"' + at + ">" + left + '<div class="n">' + esc(team(m.home).name) + "<br>" + esc(team(m.away).name) + "</div>" + mid +
