@@ -372,7 +372,7 @@
     box.className = "swc swc-modal";
     box.innerHTML = '<div class="swc-card"><button class="x" aria-label="Закрити">✕</button><div class="ph">' + photo(p) + '</div><div class="b"><b style="font-size:17px">' +
       (p.num !== "" ? '<span class="swc-num">' + esc(p.num) + "</span>" : "") + esc(p.name) + "</b><div>" + logo(f.t) + esc(f.t.name) + "</div>" +
-      (p.dob ? "<div>Дата народження: " + esc(p.dob) + "</div>" : "") + '<div class="car"><div class="swc-note">Завантаження виступів…</div></div></div></div>';
+      (p.dob ? "<div>Народження: " + esc(p.dob) + "</div>" : "") + '<div class="car"><div class="swc-note">Завантаження виступів…</div></div></div></div>';
     box.addEventListener("click", function (e) { if (e.target === box || e.target.className === "x") box.remove(); });
     document.body.appendChild(box);
     Promise.all(SEASONS.map(function (x) { return loadSeason(x.season).catch(function () { return null; }); })).then(function () {
