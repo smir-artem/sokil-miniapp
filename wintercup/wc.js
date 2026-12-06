@@ -216,18 +216,19 @@
     var p = un[0].time.split(":"), d = n.min - ((+p[0]) * 60 + (+p[1]));
     if (d < 15 || d > 150) return null;   // понад 2,5 год — матч, схоже, не відбувся: не показуємо
     d = Math.floor(d / 5) * 5;
-    return { date: n.date, d: d > 45 ? 46 : d };
+    return { date: n.date, d: d };
   }
+  function dur(d) { return d < 60 ? d + " хв" : Math.floor(d / 60) + " год" + (d % 60 ? " " + (d % 60) + " хв" : ""); }
   function delayText(m) {
     if (!m || m.status !== "planned") return "";
-    if (DATA && DATA.fc) return m.delay ? (m.delay > 45 ? "Початок із затримкою понад 45 хв" : "Початок із затримкою ≈" + m.delay + " хв") : "";
+    if (DATA && DATA.fc) return m.delay ? "Початок із затримкою ≈" + dur(m.delay) : "";
     var e = delayEst();
     if (!e || m.date !== e.date) return "";
-    return e.d > 45 ? "Початок із затримкою понад 45 хв" : "Початок із затримкою ≈" + e.d + " хв";
+    return "Початок із затримкою ≈" + dur(e.d);
   }
   function delayTag(m) {
     var t = delayText(m);
-    return t ? '<span class="swc-dly">⏱ ' + t + (t.indexOf("понад") > 0 ? ", уточнюйте в організаторів" : m && m.exp ? ", очікується о " + m.exp : "") + "</span>" : "";
+    return t ? '<span class="swc-dly">⏱ ' + t + (m && m.exp ? ", очікується о " + m.exp : "") + "</span>" : "";
   }
   function matchRow(m, mode) {  // mode: "" — за датами; "round" — у раунді плей-офф; "tour" — у турі
     var inRound = mode === "round";
@@ -530,8 +531,7 @@
       if (m.tour != null) meta.push(m.tour + " тур");
       if (m.stage && !self.side) meta.push(m.stage);
       if (m.tech) meta.push(m.tech);
-      if (dt && dt.indexOf("понад") > 0) meta.push("уточнюйте в організаторів");
-      else if (dt && m.exp) meta.push("очікується о " + esc(m.exp));
+      if (dt && m.exp) meta.push("очікується о " + esc(m.exp));
       var clk = played ? " clk" + (self.open[m.id] ? " open" : "") : "", at = played ? ' data-mid="' + esc(m.id) + '"' : "", pv = played ? evBlock(m, true) : "";
       if (self.side) {
         h += '<div class="swc-sm' + clk + '"' + at + ">" + left + '<div class="n">' + esc(team(m.home).name) + "<br>" + esc(team(m.away).name) + "</div>" + mid +
