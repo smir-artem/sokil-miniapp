@@ -61,6 +61,7 @@
     ".swc-card .x{position:absolute;top:6px;right:8px;border:0;background:rgba(0,0,0,.6);color:#fff;border-radius:50%;width:30px;height:30px}",
     ".swc-when{font-weight:400;color:var(--m);font-size:13px;margin-left:6px}.swc-fest{background:#fff8c4;border-radius:8px;padding:8px 12px;margin:10px 0;font-size:14px}.swc-round{font-size:13px;font-weight:600;color:var(--m);margin:10px 0 2px;text-transform:uppercase;letter-spacing:.3px}.swc-note{font-size:12px;color:var(--m);margin:-4px 0 10px}.swc-empty{color:var(--m);padding:16px 0}.swc-foot{font-size:12px;color:var(--m);padding:10px 0}",
     ".swc-wk-h{background:var(--k);color:var(--y);padding:12px 14px;border-radius:10px 10px 0 0;border-bottom:4px solid var(--y)}.swc-wk-h b{font-size:14px;font-weight:600;color:#fff;display:block}.swc-wk-h small{color:#ddd}.swc-wk-t{display:block;font-size:19px;font-weight:800;color:var(--y);margin-bottom:3px;line-height:1.2}.swc-wkday{color:#000;font-weight:800;font-size:16px}",
+    ".swc-dfold{display:flex;align-items:center;gap:10px;background:var(--g);border-radius:10px;padding:10px 12px;margin:12px 0 4px;cursor:pointer;user-select:none}.swc-dfold:hover{background:#ececec}.swc-dfold .ic{font-size:18px;line-height:1}.swc-dfold b{display:block;font-weight:800;font-size:15px;color:#000}.swc-dfold b::first-letter{text-transform:uppercase}.swc-dfold small{display:block;color:var(--m);font-size:12px}.swc-dfold .tg{margin-left:auto;font-size:13px;font-weight:600;white-space:nowrap}.swc-side .swc-dfold{margin:6px 8px 2px;padding:7px 10px}.swc-side .swc-dfold b{font-size:13px}",
     ".swc-wm{display:grid;grid-template-columns:78px minmax(0,1fr) 56px 215px;gap:0 10px;align-items:center;padding:8px 4px;border-bottom:1px solid #e5e5e5;background:none}",
     ".swc-wm .wt{display:flex;align-items:center;gap:6px;color:var(--m);font-size:13px}.swc-wm .n{font-size:15px;line-height:1.3}.swc-wm .n .d{color:var(--m);padding:0 6px}",
     ".swc-wm .wt.big{color:var(--k);font-size:19px;font-weight:800}.swc-wm .wt.big i{flex:none;display:block;width:3px;height:20px;background:var(--y)}",
@@ -413,10 +414,18 @@
     this.side = el.getAttribute("data-view") === "sidebar";  // вузька версія для сайдбару
     this.link = el.getAttribute("data-link") || "";
     var self = this;
+    this.days = {};   // розгорнуті минулі дні (дата) — лишаються розгорнутими після автооновлення
     this.open = {};   // розкриті протоколи (id матчу) — лишаються розкритими після автооновлення
     el.addEventListener("click", function (e) {
       var pl = e.target.closest ? e.target.closest("[data-player]") : null;
       if (pl && el.contains(pl)) { DATA = CUR; showPlayer(pl.getAttribute("data-player")); e.stopPropagation(); return; }
+      var fd = e.target.closest ? e.target.closest("[data-wday]") : null;
+      if (fd && el.contains(fd)) {
+        var dd = fd.getAttribute("data-wday");
+        if (self.days[dd]) delete self.days[dd]; else self.days[dd] = 1;
+        self.render();
+        return;
+      }
       var row = e.target.closest ? e.target.closest("[data-mid]") : null;
       if (row && el.contains(row)) {
         var id = row.getAttribute("data-mid");
@@ -458,10 +467,24 @@
     var shown = list.filter(function (x) { return !self.cat || x.cat === self.cat; });
     if (!shown.length) h += '<div class="swc-empty">У цій категорії матчів немає.</div>';
     shown.sort(function (a, b) { return (a.m.date + " " + (a.m.time || "99:99") + a.m.id) < (b.m.date + " " + (b.m.time || "99:99") + b.m.id) ? -1 : 1; });
-    var last = null;
+    // Минулі дні вікенду (дата раніше за сьогодні) згорнуто в плашку «День · N ігор», розгортається натиском.
+    var today = isoDate(new Date()), udates = dates.filter(function (x, i) { return dates.indexOf(x) === i; }), last = null, hide = false;
     shown.forEach(function (x) {
       var m = x.m;
-      if (m.date !== last) { h += '<div class="swc-day swc-wkday">' + esc(dayTitle(m.date)) + "</div>"; last = m.date; }
+      if (m.date !== last) {
+        last = m.date;
+        hide = false;
+        if (m.date < today) {
+          var dm = shown.filter(function (y) { return y.m.date === m.date; }), n = dm.length, op = !!self.days[m.date];
+          var allp = dm.every(function (y) { return y.m.status === "played"; });
+          var w = n % 10 === 1 && n % 100 !== 11 ? "гра" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "гри" : "ігор";
+          var dn = udates.length > 1 ? " · " + (udates.indexOf(m.date) + 1) + "-й день" : "";
+          h += '<div class="swc-dfold" data-wday="' + esc(m.date) + '" role="button" aria-expanded="' + op + '"><span class="ic">' + (allp ? "✓" : "•") + "</span><div><b>" + esc(dayTitle(m.date)) + (dn ? '<span style="white-space:nowrap">' + esc(dn) + "</span>" : "") +
+            "</b><small>" + (allp ? "Завершено · " : "") + n + " " + w + '</small></div><span class="tg">' + (op ? "Сховати ▴" : "Показати ▾") + "</span></div>";
+          hide = !op;
+        } else h += '<div class="swc-day swc-wkday">' + esc(dayTitle(m.date)) + "</div>";
+      }
+      if (hide) return;
       var played = m.status === "played", live = m.status === "live", time = esc(m.time || "—");
       var left = played || live ? '<div class="wt">' + time + "</div>" : '<div class="wt big"><i></i>' + time + "</div>";
       var mid = played ? '<div class="ws">' + esc(m.score) + (m.pens ? "<small>пен. " + esc(m.pens) + "</small>" : "") + "</div>"
