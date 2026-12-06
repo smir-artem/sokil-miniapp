@@ -45,6 +45,7 @@
     ".swc-ev{grid-column:1/4;display:none;font-size:13px;border-top:1px dashed #ddd;padding-top:6px}.swc-m.open .swc-ev{display:block}",
     ".swc-ev div{display:grid;grid-template-columns:1fr 40px 1fr;gap:6px}.swc-ev .h{text-align:right}",
     ".swc-badge{display:inline-block;background:#fff3cd;color:#7a5b00;border-radius:4px;padding:0 5px;font-size:11px}",
+    ".swc-dly{color:#b26a00;font-weight:600}",
     ".swc-teams{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin-top:10px}",
     ".swc-team{border:1px solid #e5e5e5;border-radius:8px;padding:10px;background:#fff;cursor:pointer;display:flex;align-items:center;gap:8px}",
     ".swc-team img{width:36px;height:36px;object-fit:contain}",
@@ -196,6 +197,33 @@
         : '<div><span></span><span>' + mn + "</span><span>" + who + "</span></div>";
     }).join("") + "</div>";
   }
+  // Оцінка затримки розкладу (0.47.2, до оновлення системи): поле одне, тож беремо всі категорії разом; лише сьогодні, київський час.
+  // Перший ще не розпочатий матч дня, час якого минув на 15+ хв → «затримка ≈N хв» (крок 5 хв), понад 30 хв — «уточнюємо»; та сама оцінка — решті матчів дня.
+  function kyivNow() {
+    try {
+      var o = {};
+      new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Kyiv", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+        .formatToParts(new Date()).forEach(function (x) { o[x.type] = x.value; });
+      return { date: o.year + "-" + o.month + "-" + o.day, min: (+o.hour) * 60 + (+o.minute) };
+    } catch (e) { var d = new Date(); return { date: isoDate(d), min: d.getHours() * 60 + d.getMinutes() }; }
+  }
+  function delayEst() {
+    if (!DATA || DATA.archive || !DATA.categories) return null;
+    var n = kyivNow(), un = [];
+    DATA.categories.forEach(function (c) { (c.matches || []).forEach(function (m) { if (m.date === n.date && m.time && m.status === "planned") un.push(m); }); });
+    if (!un.length) return null;
+    un.sort(function (a, b) { return a.time < b.time ? -1 : a.time > b.time ? 1 : 0; });
+    var p = un[0].time.split(":"), d = n.min - ((+p[0]) * 60 + (+p[1]));
+    if (d < 15 || d > 150) return null;   // понад 2,5 год — матч, схоже, не відбувся: не показуємо
+    d = Math.floor(d / 5) * 5;
+    return { date: n.date, d: d > 30 ? 31 : d };
+  }
+  function delayTag(m) {
+    if (!m || m.status !== "planned") return "";
+    var e = delayEst();
+    if (!e || m.date !== e.date) return "";
+    return '<span class="swc-dly">⏱ ' + (e.d > 30 ? "затримка понад 30 хв, уточнюємо" : "затримка ≈" + e.d + " хв") + "</span>";
+  }
   function matchRow(m, mode) {  // mode: "" — за датами; "round" — у раунді плей-офф; "tour" — у турі
     var inRound = mode === "round";
     var s, cls = "s";
@@ -208,6 +236,8 @@
     if (m.time && !mode) meta.push(esc(m.time));
     if (m.status === "played" && !m.approved) meta.push('<span class="swc-badge">протокол на погодженні</span>');
     if (m.tech) meta.push(esc(m.tech));
+    var dly = delayTag(m);
+    if (dly) meta.push(dly);
     var ev = m.events && m.events.length ? evBlock(m) : "";
     return '<div class="swc-m"><div class="h">' + esc(team(m.home).name) + " " + logo(team(m.home)) + '</div><div class="' + cls + '">' + s +
       "</div><div>" + logo(team(m.away)) + esc(team(m.away).name) + "</div>" + (meta.length ? '<div class="swc-meta">' + meta.join(" · ") + "</div>" : "") + ev + "</div>";
@@ -493,14 +523,15 @@
       if (m.tour != null) meta.push(m.tour + " тур");
       if (m.stage && !self.side) meta.push(m.stage);
       if (m.tech) meta.push(m.tech);
+      var dl = delayTag(m);
       var clk = played ? " clk" + (self.open[m.id] ? " open" : "") : "", at = played ? ' data-mid="' + esc(m.id) + '"' : "", pv = played ? evBlock(m, true) : "";
       if (self.side) {
         h += '<div class="swc-sm' + clk + '"' + at + ">" + left + '<div class="n">' + esc(team(m.home).name) + "<br>" + esc(team(m.away).name) + "</div>" + mid +
-          '<div class="swc-wmeta">' + esc(meta.join(" · ")) + "</div>" + pv + "</div>";
+          '<div class="swc-wmeta">' + esc(meta.join(" · ")) + (dl ? " · " + dl : "") + "</div>" + pv + "</div>";
         return;
       }
       h += '<div class="swc-wm' + clk + '"' + at + ">" + left + '<div class="n"><span>' + esc(team(m.home).name) + '</span><span class="d"> — </span><span>' + esc(team(m.away).name) +
-        "</span></div>" + mid + '<div class="swc-wmeta">' + esc(meta.join(" · ")) + "</div>" + pv + "</div>";
+        "</span></div>" + mid + '<div class="swc-wmeta">' + esc(meta.join(" · ")) + (dl ? " · " + dl : "") + "</div>" + pv + "</div>";
     });
     if (this.side) h += (this.link ? '<div class="swc-more"><a href="' + esc(this.link) + '">Увесь розклад</a></div>' : "") + "</div>";
     else h += '<div class="swc-foot">' + (d.updated ? "Останні зміни: " + esc(d.updated) + ". " : "") + "Дані — система турніру Sokil Winter Cup.</div></div>";
