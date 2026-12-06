@@ -524,14 +524,13 @@
       if (hide) return;
       var played = m.status === "played", live = m.status === "live" || m.status === "paused", time = esc(m.time || "—");
       var dt = delayText(m);
-      var left = played || live ? '<div class="wt">' + time + "</div>" : '<div class="wt big' + (dt ? " dl" : "") + '"><i></i><span>' + time + (dt ? '<span class="swc-dly2">' + esc(dt) + "</span>" : "") + "</span></div>";
+      var left = played || live ? '<div class="wt">' + time + "</div>" : '<div class="wt big' + (dt ? " dl" : "") + '"><i></i><span>' + time + (dt ? '<span class="swc-dly2">' + esc(dt) + (m.exp ? "<br>очікується о " + esc(m.exp) : "") + "</span>" : "") + "</span></div>";
       var mid = played ? '<div class="ws">' + esc(m.score) + (m.pens ? "<small>пен. " + esc(m.pens) + "</small>" : "") + "</div>"
         : m.status === "paused" ? '<div class="ws paused">⏸ пауза</div>' : live ? '<div class="ws live">триває</div>' : '<div class="ws none">–</div>';
       var meta = [x.cat];
       if (m.tour != null) meta.push(m.tour + " тур");
       if (m.stage && !self.side) meta.push(m.stage);
       if (m.tech) meta.push(m.tech);
-      if (dt && m.exp) meta.push("очікується о " + esc(m.exp));
       var clk = played ? " clk" + (self.open[m.id] ? " open" : "") : "", at = played ? ' data-mid="' + esc(m.id) + '"' : "", pv = played ? evBlock(m, true) : "";
       if (self.side) {
         h += '<div class="swc-sm' + clk + '"' + at + ">" + left + '<div class="n">' + esc(team(m.home).name) + "<br>" + esc(team(m.away).name) + "</div>" + mid +
