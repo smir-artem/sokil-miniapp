@@ -44,6 +44,7 @@
     ".swc-wm.clk,.swc-sm.clk{cursor:pointer}.swc-wm.clk:hover,.swc-sm.clk:hover{background:#fafafa}.swc-wm .swc-ev,.swc-sm .swc-ev{grid-column:1/-1;margin-top:6px;cursor:default}.swc-wm.open .swc-ev,.swc-sm.open .swc-ev{display:block}",
     ".swc-ev{grid-column:1/4;display:none;font-size:13px;border-top:1px dashed #ddd;padding-top:6px}.swc-m.open .swc-ev{display:block}",
     ".swc-ev div{display:grid;grid-template-columns:1fr 40px 1fr;gap:6px}.swc-ev .h{text-align:right}",
+    ".swc-ev .swc-lu{display:block;margin-top:8px;border-top:1px dashed #ddd;padding-top:6px}.swc-lu .t{display:block;font-weight:700;font-size:12px;color:var(--m);margin-bottom:4px}.swc-lu .c{display:grid;grid-template-columns:1fr 1fr;gap:10px}.swc-lu .c>div{display:block}.swc-lu .p{display:block;font-size:13px;line-height:1.5}.swc-lu .c>div:first-child .p{text-align:right}",
     ".swc-badge{display:inline-block;background:#fff3cd;color:#7a5b00;border-radius:4px;padding:0 5px;font-size:11px}",
     ".swc-dly{color:#b26a00;font-weight:600}.swc-m .s.paused,.swc-wm .ws.paused,.swc-sm .ws.paused{background:#ffe600;color:#111;font-weight:700;font-size:11px;border-radius:5px;padding:2px 4px}.swc-dly2{display:block;color:#b26a00;font-weight:600;font-size:11px;line-height:1.25;margin-top:2px}.swc-wm .wt.dl,.swc-sm .wt.dl{align-items:stretch}.swc-wm .wt.dl i,.swc-sm .wt.dl i{height:auto;min-height:16px}",
     ".swc-teams{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin-top:10px}",
@@ -185,17 +186,27 @@
     }).join("");
   }
 
-  function evBlock(m, always) {  // події протоколу (голи, картки з хвилинами); always — і для матчу без подій
-    if (!m.events || !m.events.length) {
-      return always ? '<div class="swc-ev"><div style="display:block;text-align:center;color:var(--m)">' + esc(m.tech ? m.tech : "Голів і карток немає") + "</div></div>" : "";
+  function evBlock(m, always, full) {  // події протоколу; full (блок змагань) — голи, картки, заміни + склади; інакше (розклад) — лише голи
+    var evs = (m.events || []).filter(function (e) { return full || e.type === "goal" || e.type === "own"; });
+    var lu = full && m.lu ? m.lu : null;
+    if (!evs.length && !lu) {
+      return always ? '<div class="swc-ev"><div style="display:block;text-align:center;color:var(--m)">' + esc(m.tech ? m.tech : full ? "Подій немає" : "Голів немає") + "</div></div>" : "";
     }
-    return '<div class="swc-ev">' + m.events.map(function (e) {
-      var ic = { goal: "⚽", own: "⚽ (авт.)", yellow: "🟨", red: "🟥" }[e.type] || "";
-      var who = (e.pid ? '<a class="lnk" data-player="' + esc(e.pid) + '">' + esc(e.player) + "</a>" : esc(e.player)) + " " + ic + (e.pen ? " (пен.)" : "");
+    var h = evs.length ? evs.map(function (e) {
+      var ic = { goal: "⚽", own: "⚽ (авт.)", yellow: "🟨", red: "🟥", sub: "🔄" }[e.type] || "";
+      var nm = e.player ? (e.pid ? '<a class="lnk" data-player="' + esc(e.pid) + '">' + esc(e.player) + "</a>" : esc(e.player)) : "";
+      var who = e.type === "sub" ? "🔄 " + esc(e.player || "") + (e.out ? " ← " + esc(e.out) : "") : nm + " " + ic + (e.pen ? " (пен.)" : "");
       var mn = e.min != null ? e.min + "’" : "";
       return e.side === "h" ? '<div><span class="h">' + who + "</span><span>" + mn + "</span><span></span></div>"
         : '<div><span></span><span>' + mn + "</span><span>" + who + "</span></div>";
-    }).join("") + "</div>";
+    }).join("") : "";
+    if (lu) {
+      var col = function (a) {
+        return (a || []).map(function (p) { return '<div class="p">' + (p.num ? '<b>' + esc(p.num) + "</b> " : "") + esc(p.name) + (p.gk ? " 🧤" : "") + "</div>"; }).join("");
+      };
+      h += '<div class="swc-lu"><div class="t">Склади</div><div class="c"><div>' + col(lu.h) + "</div><div>" + col(lu.a) + "</div></div></div>";
+    }
+    return '<div class="swc-ev">' + h + "</div>";
   }
   // Оцінка затримки розкладу (0.47.2, до оновлення системи): поле одне, тож беремо всі категорії разом; лише сьогодні, київський час.
   // Перший ще не розпочатий матч дня, час якого минув на 15+ хв → «затримка ≈N хв» (крок 5 хв), понад 30 хв — «уточнюємо»; та сама оцінка — решті матчів дня.
@@ -245,7 +256,7 @@
     if (m.tech) meta.push(esc(m.tech));
     var dly = delayTag(m);
     if (dly) meta.push(dly);
-    var ev = m.events && m.events.length ? evBlock(m) : "";
+    var ev = (m.events && m.events.length) || m.lu ? evBlock(m, false, true) : "";
     return '<div class="swc-m"><div class="h">' + esc(team(m.home).name) + " " + logo(team(m.home)) + '</div><div class="' + cls + '">' + s +
       "</div><div>" + logo(team(m.away)) + esc(team(m.away).name) + "</div>" + (meta.length ? '<div class="swc-meta">' + meta.join(" · ") + "</div>" : "") + ev + "</div>";
   }
