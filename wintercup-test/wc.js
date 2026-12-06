@@ -66,6 +66,12 @@
     });
   }
   function url(p) { return !p ? "" : /^https?:/.test(p) ? p : BASE + p; }
+  // Ім'я гравця без по батькові: «Прізвище Ім'я По-батькові» → «Прізвище Ім'я» (останнє слово відкидаємо, лише якщо це по батькові).
+  function pn(n) {
+    var w = String(n || "").trim().split(/\s+/);
+    while (w.length > 2 && /(ович|евич|йович|ьович|ич|івна|ївна|овна|евна|ічна|инична)$/i.test(w[w.length - 1])) w.pop();
+    return w.join(" ");
+  }
   function team(id) { return (DATA.teams && DATA.teams[id]) || { id: id, name: id || "—", logo: "", players: [] }; }
   var HIDE = ' onerror="this.style.display=\'none\'"';
   function logo(t) { return t.logo ? '<img class="lg" src="' + esc(url(t.logo)) + '" alt=""' + HIDE + ">" : ""; }
@@ -183,7 +189,7 @@
     if (m.events && m.events.length) {
       ev = '<div class="swc-ev">' + m.events.map(function (e) {
         var ic = { goal: "⚽", own: "⚽ (авт.)", yellow: "🟨", red: "🟥" }[e.type] || "";
-        var who = (e.pid ? '<a class="lnk" data-player="' + esc(e.pid) + '">' + esc(e.player) + "</a>" : esc(e.player)) + " " + ic + (e.pen ? " (пен.)" : "");
+        var who = (e.pid ? '<a class="lnk" data-player="' + esc(e.pid) + '">' + esc(pn(e.player)) + "</a>" : esc(pn(e.player))) + " " + ic + (e.pen ? " (пен.)" : "");
         var mn = e.min != null ? e.min + "’" : "";
         return e.side === "h" ? '<div><span class="h">' + who + "</span><span>" + mn + "</span><span></span></div>"
           : '<div><span></span><span>' + mn + "</span><span>" + who + "</span></div>";
@@ -227,7 +233,7 @@
     if (!c.scorers.length) return '<div class="swc-empty">Голів ще немає.</div>';
     return '<table><tr><th>#</th><th class="l">Гравець</th><th class="l hide-s">Команда</th><th title="Голи">⚽</th><th class="hide-s" title="Ігри">І</th></tr>' +
       c.scorers.map(function (r) {
-        return "<tr><td>" + r.rank + '</td><td class="l"><a class="lnk" data-player="' + esc(r.pid) + '">' + esc(r.name) + '</a></td><td class="l hide-s">' +
+        return "<tr><td>" + r.rank + '</td><td class="l"><a class="lnk" data-player="' + esc(r.pid) + '">' + esc(pn(r.name)) + '</a></td><td class="l hide-s">' +
           tname(r.team, true) + "</td><td><b>" + r.goals + "</b>" + (r.pen ? ' <small title="з пенальті">(' + r.pen + " пен.)</small>" : "") +
           '</td><td class="hide-s">' + r.games + "</td></tr>";
       }).join("") + "</table>";
@@ -254,7 +260,7 @@
     return '<button class="swc-back" data-back="1">← Назад</button><h3>' + logo(t) + esc(t.name) + (t.club && t.club !== t.name ? " · " + esc(t.club) : "") + "</h3>" +
       (ps.length ? '<div class="swc-pl">' + ps.map(function (p) {
         return '<div class="swc-p" data-player="' + esc(p.id) + '">' + photo(p) + '<div class="n">' + (p.num !== "" ? '<span class="swc-num">' + esc(p.num) + "</span>" : "") +
-          esc(p.name) + '</div><div class="d">' + esc(p.dob) + (p.games ? " · ігор " + p.games : "") + (p.goals && !fest ? " · ⚽ " + p.goals : "") + "</div></div>";
+          esc(pn(p.name)) + '</div><div class="d">' + esc(p.dob) + (p.games ? " · ігор " + p.games : "") + (p.goals && !fest ? " · ⚽ " + p.goals : "") + "</div></div>";
       }).join("") + "</div>" : '<div class="swc-empty">Склад ще не подано.</div>');
   }
 
