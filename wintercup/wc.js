@@ -45,7 +45,7 @@
     ".swc-ev{grid-column:1/4;display:none;font-size:13px;border-top:1px dashed #ddd;padding-top:6px}.swc-m.open .swc-ev{display:block}",
     ".swc-ev div{display:grid;grid-template-columns:1fr 40px 1fr;gap:6px}.swc-ev .h{text-align:right}",
     ".swc-badge{display:inline-block;background:#fff3cd;color:#7a5b00;border-radius:4px;padding:0 5px;font-size:11px}",
-    ".swc-dly{color:#b26a00;font-weight:600}",
+    ".swc-dly{color:#b26a00;font-weight:600}.swc-dly2{display:block;color:#b26a00;font-weight:600;font-size:11px;line-height:1.25;margin-top:2px}.swc-wm .wt.dl,.swc-sm .wt.dl{align-items:stretch}.swc-wm .wt.dl i,.swc-sm .wt.dl i{height:auto;min-height:16px}",
     ".swc-teams{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin-top:10px}",
     ".swc-team{border:1px solid #e5e5e5;border-radius:8px;padding:10px;background:#fff;cursor:pointer;display:flex;align-items:center;gap:8px}",
     ".swc-team img{width:36px;height:36px;object-fit:contain}",
@@ -70,12 +70,12 @@
     ".swc-wm .ws.none{background:none;color:var(--m);font-weight:400}.swc-wm .ws.live{background:#2e7d32;color:#fff;font-size:11px;font-weight:600}",
     ".swc-wm .ws small{display:block;font-weight:400;font-size:10px}.swc-wmeta{grid-column:1/-1;text-align:center;font-size:12px;color:var(--m)}.swc-wm .swc-wmeta{grid-column:auto;text-align:right;white-space:nowrap}",
     ".swc-side{max-width:340px;font-size:13px}.swc-side .swc-wk-h{padding:9px 12px;border-radius:10px 10px 0 0}.swc-side .swc-wk-h b{font-size:13px}.swc-side .swc-wk-t{font-size:16px}.swc-side .swc-day{margin:0;padding:8px 12px 3px;font-size:12px;color:var(--m)}.swc-side .swc-wkday{font-size:14px;color:#000}",
-    ".swc-sm{display:grid;grid-template-columns:62px 1fr 42px;gap:2px 8px;align-items:center;padding:6px 12px;border-bottom:1px solid #eee}",
+    ".swc-sm{display:grid;grid-template-columns:84px 1fr 42px;gap:2px 8px;align-items:center;padding:6px 12px;border-bottom:1px solid #eee}",
     ".swc-sm .wt{display:flex;align-items:center;gap:5px;color:var(--m);font-size:11px}.swc-sm .wt.big{color:var(--k);font-size:16px;font-weight:700}.swc-sm .wt.big i{flex:none;display:block;width:3px;height:16px;background:var(--y)}",
     ".swc-sm .n{line-height:1.3;font-size:13px}.swc-sm .ws{text-align:center;font-weight:700;font-size:12px;background:var(--k);color:var(--y);border-radius:5px;padding:2px 0}",
     ".swc-sm .ws.none{background:none;color:var(--m);font-weight:400}.swc-sm .ws.live{background:#2e7d32;color:#fff;font-size:10px;font-weight:600}.swc-sm .ws small{display:block;font-weight:400;font-size:10px}",
     ".swc-sm .swc-wmeta{grid-column:2/4;text-align:left;font-size:11px}.swc-more{padding:9px 12px;text-align:center;font-size:13px}.swc-more a{color:var(--k);text-decoration:underline}",
-    "@media(max-width:560px){.swc{font-size:14px}.swc .hide-s{display:none}.swc-wm{grid-template-columns:62px minmax(0,1fr) 54px;padding:7px 2px}.swc-wm .n span{display:block}.swc-wm .n .d{display:none}.swc-wm .n{font-size:14px}.swc-wm .wt.big{font-size:17px}.swc-wm .swc-wmeta{grid-column:2/4;text-align:left;font-size:11px;white-space:normal}.swc-wkday{font-size:15px}.swc-m .s{min-width:56px;font-size:15px}.swc-tabs button{padding:8px 10px}}"
+    "@media(max-width:560px){.swc{font-size:14px}.swc .hide-s{display:none}.swc-wm{grid-template-columns:84px minmax(0,1fr) 54px;padding:7px 2px}.swc-wm .n span{display:block}.swc-wm .n .d{display:none}.swc-wm .n{font-size:14px}.swc-wm .wt.big{font-size:17px}.swc-wm .swc-wmeta{grid-column:2/4;text-align:left;font-size:11px;white-space:normal}.swc-wkday{font-size:15px}.swc-m .s{min-width:56px;font-size:15px}.swc-tabs button{padding:8px 10px}}"
   ].join("\n");
 
   function esc(s) {
@@ -216,13 +216,17 @@
     var p = un[0].time.split(":"), d = n.min - ((+p[0]) * 60 + (+p[1]));
     if (d < 15 || d > 150) return null;   // понад 2,5 год — матч, схоже, не відбувся: не показуємо
     d = Math.floor(d / 5) * 5;
-    return { date: n.date, d: d > 30 ? 31 : d };
+    return { date: n.date, d: d > 45 ? 46 : d };
   }
-  function delayTag(m) {
+  function delayText(m) {
     if (!m || m.status !== "planned") return "";
     var e = delayEst();
     if (!e || m.date !== e.date) return "";
-    return '<span class="swc-dly">⏱ ' + (e.d > 30 ? "затримка понад 30 хв, уточнюємо" : "затримка ≈" + e.d + " хв") + "</span>";
+    return e.d > 45 ? "Початок із затримкою понад 45 хв" : "Початок із затримкою ≈" + e.d + " хв";
+  }
+  function delayTag(m) {
+    var t = delayText(m);
+    return t ? '<span class="swc-dly">⏱ ' + t + (t.indexOf("понад") > 0 ? ", уточнюйте в організаторів" : "") + "</span>" : "";
   }
   function matchRow(m, mode) {  // mode: "" — за датами; "round" — у раунді плей-офф; "tour" — у турі
     var inRound = mode === "round";
@@ -516,22 +520,23 @@
       }
       if (hide) return;
       var played = m.status === "played", live = m.status === "live", time = esc(m.time || "—");
-      var left = played || live ? '<div class="wt">' + time + "</div>" : '<div class="wt big"><i></i>' + time + "</div>";
+      var dt = delayText(m);
+      var left = played || live ? '<div class="wt">' + time + "</div>" : '<div class="wt big' + (dt ? " dl" : "") + '"><i></i><span>' + time + (dt ? '<span class="swc-dly2">' + esc(dt) + "</span>" : "") + "</span></div>";
       var mid = played ? '<div class="ws">' + esc(m.score) + (m.pens ? "<small>пен. " + esc(m.pens) + "</small>" : "") + "</div>"
         : live ? '<div class="ws live">триває</div>' : '<div class="ws none">–</div>';
       var meta = [x.cat];
       if (m.tour != null) meta.push(m.tour + " тур");
       if (m.stage && !self.side) meta.push(m.stage);
       if (m.tech) meta.push(m.tech);
-      var dl = delayTag(m);
+      if (dt && dt.indexOf("понад") > 0) meta.push("уточнюйте в організаторів");
       var clk = played ? " clk" + (self.open[m.id] ? " open" : "") : "", at = played ? ' data-mid="' + esc(m.id) + '"' : "", pv = played ? evBlock(m, true) : "";
       if (self.side) {
         h += '<div class="swc-sm' + clk + '"' + at + ">" + left + '<div class="n">' + esc(team(m.home).name) + "<br>" + esc(team(m.away).name) + "</div>" + mid +
-          '<div class="swc-wmeta">' + esc(meta.join(" · ")) + (dl ? " · " + dl : "") + "</div>" + pv + "</div>";
+          '<div class="swc-wmeta">' + esc(meta.join(" · ")) + "</div>" + pv + "</div>";
         return;
       }
       h += '<div class="swc-wm' + clk + '"' + at + ">" + left + '<div class="n"><span>' + esc(team(m.home).name) + '</span><span class="d"> — </span><span>' + esc(team(m.away).name) +
-        "</span></div>" + mid + '<div class="swc-wmeta">' + esc(meta.join(" · ")) + (dl ? " · " + dl : "") + "</div>" + pv + "</div>";
+        "</span></div>" + mid + '<div class="swc-wmeta">' + esc(meta.join(" · ")) + "</div>" + pv + "</div>";
     });
     if (this.side) h += (this.link ? '<div class="swc-more"><a href="' + esc(this.link) + '">Увесь розклад</a></div>' : "") + "</div>";
     else h += '<div class="swc-foot">' + (d.updated ? "Останні зміни: " + esc(d.updated) + ". " : "") + "Дані — система турніру Sokil Winter Cup.</div></div>";
