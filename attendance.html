@@ -232,6 +232,33 @@
     } catch (e) {}
   }
 
+  function fail(msg, code) {
+    document.getElementById("list").outerHTML = '<div class="err"></div>';
+    var box = document.querySelector(".err");
+    box.textContent = msg;
+    if (code) { var sm = document.createElement("small"); sm.textContent = "Код: " + code; box.appendChild(document.createElement("br")); box.appendChild(sm); }
+    document.getElementById("all").style.display = "none";
+  }
+
+  // 2.64.4: сторінку віддає сервер «Сокіл Цифровий» — у посиланні лише ключ «?k=…», список — запитом із підписом Telegram
+  var kq = /[?&]k=([A-Za-z0-9_-]+)/.exec(location.search || "");
+  if (!data && kq) {
+    why = "k1";
+    document.getElementById("sub").textContent = "Завантаження списку…";
+    fetch("att/api/list", {method: "POST", cache: "no-store",
+                           headers: {"Content-Type": "application/json", "X-Init-Data": (tg && tg.initData) || ""},
+                           body: JSON.stringify({k: kq[1]})})
+      .then(function (r) { return r.json().catch(function () { return {error: "Немає відповіді від «Сокіл Цифровий»."}; }); })
+      .then(function (j) {
+        if (j && j.data) { data = j.data; start(); }
+        else fail((j && j.error) || "Список не завантажено. Оберіть групу ще раз у «📝 Відвідування».", "k2");
+      })
+      .catch(function () { fail("«Сокіл Цифровий» зараз недоступний. Спробуйте трохи пізніше.", "k3"); });
+    return;
+  }
+  start();
+
+  function start() {
   if (!data || data.v !== 1 || !Array.isArray(data.k)) {
     document.getElementById("list").outerHTML =
       '<div class="err">Список не завантажено. Поверніться в бот і відкрийте його ще раз кнопкою «📝 Відкрити список».' +
@@ -574,6 +601,7 @@
   renderPa();
   renderPe();
   render();
+  }
 })();
 </script>
 </body>
