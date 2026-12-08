@@ -470,9 +470,9 @@
   };
 
   // ───────────── «Розклад вікенду» (data-view="schedule") ─────────────
-  // Вікенд-блок = середа–вівторок за датою матчу (пн–вт — до минулого вікенду, ср–пт — до наступного).
+  // Вікенд-блок = вівторок–понеділок за датою матчу (пн — ще минулий вікенд, з вівторка — наступний).
   function isoDate(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
-  function blockStart(iso) { var d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() - ((d.getDay() + 4) % 7)); return isoDate(d); }
+  function blockStart(iso) { var d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() - ((d.getDay() + 5) % 7)); return isoDate(d); }
   function WeekWidget(el) {
     this.el = el;
     this.cat = el.getAttribute("data-category") || "";
