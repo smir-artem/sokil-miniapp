@@ -5,7 +5,7 @@
  *   <script src="https://smir-artem.github.io/sokil-miniapp/wintercup/wc.js"></script>
  * Необов'язково: data-season="2025-2026" — лише архівний сезон; data-category="2015-2016" — лише одна категорія; data-view="table|matches|scorers|teams" — вкладка за замовчуванням;
  * data-view="schedule" — окремий блок «Розклад вікенду» (необов'язково data-day="sat|sun", data-category);
- * data-view="sidebar" — вузька версія для сайдбару (необов'язково data-link="адреса сторінки розкладу", data-day, data-category).
+ * data-view="sidebar" — вузька версія для сайдбару (необов'язково data-day, data-category; посилання «Увесь розклад» прибрано — data-link ігнорується).
  */
 (function () {
   "use strict";
@@ -570,7 +570,7 @@
       h += '<div class="swc-wm' + clk + '"' + at + ">" + left + '<div class="n"><span>' + esc(team(m.home).name) + '</span><span class="d"> — </span><span>' + esc(team(m.away).name) +
         "</span></div>" + mid + '<div class="swc-wmeta">' + esc(meta.join(" · ")) + "</div>" + pv + "</div>";
     });
-    if (this.side) h += (this.link ? '<div class="swc-more"><a href="' + esc(this.link) + '">Увесь розклад</a></div>' : "") + "</div>";
+    if (this.side) h += "</div>";
     else h += '<div class="swc-foot">' + (d.updated ? "Останні зміни: " + esc(d.updated) + ". " : "") + "Дані — система турніру Sokil Winter Cup.</div></div>";
     this.el.innerHTML = h;
   };
