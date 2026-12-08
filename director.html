@@ -158,6 +158,11 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:now
 /* модальне вікно */
 .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
 .modal{background:var(--panel);border:1px solid var(--line);border-radius:16px;width:min(560px,100%);max-height:90vh;overflow:auto;padding:20px}
+.modal.wide{width:min(860px,100%)}
+.calc{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}
+.calc .it{display:flex;align-items:center;gap:10px;margin:6px 0}.calc .it input{width:120px}
+.warnbox{background:var(--wrb);color:var(--wr);border-radius:10px;padding:8px 10px;margin:6px 0;font-size:13px}
+.inline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.inline input{width:auto}
 .modal h3{margin:0 0 12px;font-weight:900;font-style:italic;text-transform:uppercase;font-size:17px}
 .modal label{display:block;font-size:12px;color:var(--sub);font-weight:600;margin:12px 0 4px}
 .modal textarea,.modal input,.modal select{width:100%;background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 10px;font:inherit}
@@ -933,6 +938,172 @@ function replyModal(x, done) {
       };
     });
 }
+/* 2.65.0: 📅 розгляд перерахунку — вікном (ті самі дії, що в Telegram; рішення пише «Сокіл Цифровий»). */
+function claimModal(row, done) {
+  let C = null, mode = "";  // mode: "" | amounts | no | period | supp
+  modal(`<div id="cw"><div class="empty"><b>⏳</b>Відкриваю заявку…</div></div>`, async (m, close) => {
+    m.classList.add("wide");
+    const W = m.querySelector("#cw");
+    const after = r => { if (!r) return false; toast(r.note || "✅ Виконано"); C = r.claim; mode = ""; draw(); done && done(r); return true; };
+    const act = async (body, btn) => {
+      if (btn) btn.disabled = true;
+      const r = await call("claim_act", Object.assign({row: C.row}, body));
+      if (btn) btn.disabled = false;
+      if (r && r.confirm) { if (confirm("⚠️ Перевірте перед погодженням\n\n" + r.confirm)) return act(Object.assign({}, body, {confirm: 1}), btn); return; }
+      after(r);
+    };
+    function draw() {
+      const x = C;
+      const st = x.open ? `<span class="badge b-new">На розгляді</span>` : `<span class="badge ${x.decision.startsWith("Погоджено") ? "b-ok" : "b-er"}">${esc(x.decision || x.status)}</span>`;
+      let h = `<h3>📅 ${esc(x.child)}${x.group ? " · " + esc(x.group) : ""}</h3>
+        <dl class="meta"><dt>Що</dt><dd>${esc(x.label)}</dd><dt>Період</dt><dd><b>${esc(x.period)}</b>${x.days ? ` · ${x.days} календ. дн.` : ""}</dd>
+        <dt>Член ГО</dt><dd>${esc(x.member)} (${esc(x.member_id)})</dd><dt>Подано</dt><dd>${esc(x.date)}</dd><dt>Стан</dt><dd>${st}${x.amount ? " · " + esc(x.amount) : ""}</dd></dl>
+        ${x.comment ? `<div class="body" style="margin:8px 0">💬 ${esc(x.comment)}</div>` : ""}
+        ${x.files.length ? `<h3 style="margin-top:12px">📎 Документи</h3>${liveFiles(x.files)}` : `<div class="muted small" style="margin:6px 0">📎 Документів не збережено.</div>`}
+        ${x.need_doc ? `<div class="warnbox">📎 Документ батьки обіцяли надати пізніше — погоджуйте, коли отримаєте.</div>` : ""}
+        <div class="calc"><b>Розрахунок</b>${x.lines.length ? x.lines.map(l => `<div style="margin-top:4px">${esc(l)}</div>`).join("") : `<div class="muted">—</div>`}</div>
+        ${x.warn.map(w => `<div class="warnbox">${esc(w)}</div>`).join("")}`;
+      if (x.replaced_by) h += `<div class="actions"><button class="btn" id="goNew">➕ Відкрити чинне доповнення (рядок ${x.replaced_by})</button></div>`;
+      if (mode === "amounts") {
+        h += `<div class="calc"><b>✏️ Сума до нарахування</b>${x.months.map((mm, i) => { const it = x.items.find(t => t.y === mm.y && t.m === mm.m);
+            return `<div class="it"><span style="min-width:130px">${esc(mm.label)}</span><input type="number" min="0" step="10" data-am="${i}" value="${it ? it.amount : ""}"> грн${it && it.full ? ` <span class="muted small">повний ${fmt(it.full)}</span>` : ""}</div>`; }).join("")}
+          <div class="actions"><button class="btn ok" id="amOk">✅ Погодити ці суми</button><button class="btn" id="back">Назад</button></div></div>`;
+      } else if (mode === "no") {
+        h += `<label>Причина (її отримає член ГО), напр. «немає документа». Можна без пояснення.</label><textarea id="rs"></textarea>
+          <div class="actions"><button class="btn er" id="noOk">❌ Без перерахунку</button><button class="btn" id="back">Назад</button></div>`;
+      } else if (mode === "period" || mode === "supp") {
+        h += `<div class="calc"><b>${mode === "period" ? "📅 Уточнити період за довідкою" : "➕ Доповнити за новою довідкою — загальний період за всіма довідками"}</b>
+          <div class="inline" style="margin-top:8px">з <input type="date" id="pf" value="${x.from}"> по <input type="date" id="pt" value="${x.to}"></div>
+          <div id="pv"></div>
+          <div class="actions">${mode === "period" ? `<button class="btn p" id="peOk">Зберегти період</button>` : `<button class="btn" id="spCalc">Порахувати</button><button class="btn ok" id="spOk" disabled>✅ Погодити доповнення</button>`}<button class="btn" id="back">Назад</button></div></div>`;
+      } else {
+        const b = [];
+        if (x.open) {
+          if (x.short !== null && x.short !== undefined) b.push(`<button class="btn er" data-a="n7">❌ Без перерахунку (менше 7 дн.)</button>`);
+          else {
+            if (x.items.length) b.push(`<button class="btn ok" data-a="ok">✅ ${x.kind === "sick_end" ? "Довідка є, погодити" : "Погодити"}: ${esc(x.items.map(i => i.label + " — " + fmt(i.amount)).join("; "))}</button>`);
+            b.push(`<button class="btn" data-m="amounts">✏️ Інша сума</button>`, `<button class="btn er" data-m="no">❌ Без перерахунку</button>`);
+          }
+          if (x.can_period) b.push(`<button class="btn" data-m="period">📅 Уточнити період</button>`);
+        } else {
+          if (x.can_supp) b.push(`<button class="btn" data-m="supp">➕ Доповнити за новою довідкою</button>`);
+          if (x.can_reopen) b.push(`<button class="btn" data-a="reopen">↩️ Розглянути знову</button>`);
+        }
+        h += `<div class="actions">${b.join("")}<button class="btn" id="cls">Закрити</button></div>
+          <div class="muted small" style="margin-top:6px">Рішення одразу піде батькам і запишеться в «Заявки», як у Telegram.</div>`;
+      }
+      W.innerHTML = h;
+      W.querySelectorAll("[data-lf]").forEach(el => el.onclick = () => { const f = x.files[+el.dataset.lf]; if (f.img) viewImg(f.url); else window.open(f.url, "_blank"); });
+      const q = id => W.querySelector(id);
+      if (q("#cls")) q("#cls").onclick = close;
+      if (q("#back")) q("#back").onclick = () => { mode = ""; draw(); };
+      if (q("#goNew")) q("#goNew").onclick = async () => { const r = await call("claim", {row: x.replaced_by}); if (r) { C = r; mode = ""; draw(); } };
+      W.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { mode = b.dataset.m; draw(); });
+      W.querySelectorAll("[data-a]").forEach(b => b.onclick = () => {
+        if (b.dataset.a === "reopen" && !confirm("Повернути заявку на розгляд?")) return;
+        act({act: b.dataset.a}, b);
+      });
+      if (q("#amOk")) q("#amOk").onclick = e => {
+        const v = [...W.querySelectorAll("[data-am]")].map(i => i.value.trim());
+        if (v.some(a => a === "")) return toast("Вкажіть суму за кожен місяць");
+        act({act: "amounts", amounts: v}, e.target);
+      };
+      if (q("#noOk")) q("#noOk").onclick = e => act({act: "no", reason: q("#rs").value}, e.target);
+      if (q("#peOk")) q("#peOk").onclick = e => act({act: "period", from: q("#pf").value, to: q("#pt").value}, e.target);
+      if (q("#spCalc")) {
+        const reset = () => { q("#spOk").disabled = true; q("#pv").innerHTML = ""; };
+        q("#pf").onchange = reset; q("#pt").onchange = reset;
+        q("#spCalc").onclick = async () => {
+          const r = await call("claim_act", {row: x.row, act: "supp_calc", from: q("#pf").value, to: q("#pt").value});
+          if (!r) return;
+          const p = r.preview;
+          q("#pv").innerHTML = `<div style="margin-top:8px">Стає: <b>${esc(p.period)}</b></div>` + p.items.map(i => `<div>• ${esc(i.label)}: <b>${fmt(i.amount)}</b>${i.was !== null && i.was !== undefined && i.was !== i.amount ? ` <span class="muted">(було ${fmt(i.was)})</span>` : ""}</div>`).join("")
+            + p.warn.map(w => `<div class="warnbox">${esc(w)}</div>`).join("");
+          q("#spOk").disabled = !p.items.length;
+        };
+        q("#spOk").onclick = e => act({act: "supp", from: q("#pf").value, to: q("#pt").value}, e.target);
+      }
+    }
+    const r = await call("claim", {row});
+    if (!r) { close(); return; }
+    C = r; draw();
+  });
+}
+/* 2.65.0: 🤝 фінансова підтримка — вікном (рішення ухвалює директор або передає президенту; президент — у Telegram). */
+function fsModal(rid, done, mid0) {
+  let F = null, mode = "new", pick = {pct: null, custom: "", from: ""};
+  modal(`<div id="fw"><div class="empty"><b>⏳</b>Відкриваю…</div></div>`, async (m, close) => {
+    m.classList.add("wide");
+    const W = m.querySelector("#fw");
+    const load = async mid => { const r = await call("fs", {rid, mid: mid || ""}); if (r) { F = r; mode = r.cur ? "view" : "new"; pick = {pct: null, custom: "", from: ""}; draw(); } else close(); };
+    function feeOf(p) { return Math.round(F.base * (1 - p / 100)); }
+    function draw() {
+      if (F.need_member) {
+        W.innerHTML = `<h3>🤝 Фінансова підтримка</h3>${F.note ? `<div class="warnbox">${esc(F.note)}</div>` : ""}
+          <label>Член ГО — прізвище або ID</label><input id="fq" placeholder="Напр.: Мантюк або А-1029"><div id="fl"></div>
+          <div class="actions"><button class="btn" id="cls">Закрити</button></div>`;
+        const inp = W.querySelector("#fq"); let t;
+        inp.oninput = () => { clearTimeout(t); t = setTimeout(async () => {
+          const r = await call("fs_find", {q: inp.value}); if (!r) return;
+          W.querySelector("#fl").innerHTML = r.found.map(f => `<button class="row" data-mid="${esc(f.id)}"><b>${esc(f.name)}</b> <span class="muted">${esc(f.id)}</span></button>`).join("") || `<div class="muted small" style="margin-top:6px">Нікого не знайдено</div>`;
+          W.querySelectorAll("[data-mid]").forEach(b => b.onclick = () => load(b.dataset.mid));
+        }, 300); };
+        W.querySelector("#cls").onclick = close; inp.focus(); return;
+      }
+      const recs = F.recs.length ? `<h3 style="margin-top:14px">Рішення члена ГО</h3>${F.recs.map(r => `<div class="calc"><b>${esc(r.no)}</b> · ${r.pct}% ${esc(r.from)} · ${esc(r.status)}<div class="muted small">${esc(r.when)}${r.by ? " · " + esc(r.by) : ""}${r.comment ? " · 📝 " + esc(r.comment) : ""}${r.resolution ? " · " + esc(r.resolution) : ""}</div>
+        ${r.back ? `<div class="actions"><button class="btn ok" data-r="okid" data-id="${r.id}">✅ Ухвалити як у проєкті</button><button class="btn" data-r="redoid" data-id="${r.id}">🤝 Змінити</button><button class="btn" data-r="again" data-id="${r.id}">📨 Знову президенту</button><button class="btn" data-r="close" data-id="${r.id}">✖️ Закрити</button></div>` : ""}</div>`).join("")}` : "";
+      let h = `<h3>🤝 Фінансова підтримка</h3>
+        <dl class="meta"><dt>Член ГО</dt><dd>${esc(F.name)} (${esc(F.mid)})</dd><dt>Діти</dt><dd>${esc(F.kids.join(", ") || "—")}</dd>
+        <dt>Зараз</dt><dd>${F.cur_pct}% · внесок ${fmt(F.cur_fee)} за дитину</dd>
+        ${F.cur ? `<dt>Чинне рішення</dt><dd><b>${esc(F.cur.no)}</b>: ${esc(F.cur.pct)}%${F.cur.from ? ", діє з: " + esc(F.cur.from) : ""}${F.cur.by ? " · ухвалив " + esc(F.cur.by) : ""}</dd>` : ""}</dl>`;
+      if (mode === "view") {
+        h += `<div class="actions"><button class="btn" data-mode="chg">✏️ Змінити розмір</button><button class="btn er" data-mode="cnl">🛑 Скасувати рішення</button><button class="btn" id="cls">Закрити</button></div>`;
+      } else {
+        const opts = mode === "new" ? F.from_new : F.from_chg;
+        const pct = pick.custom ? null : pick.pct;
+        h += `<div class="calc"><b>${mode === "cnl" ? "🛑 Скасування " + esc(F.cur.no) : mode === "chg" ? "✏️ Зміна " + esc(F.cur.no) : "Нове рішення"}</b>
+          ${mode === "cnl" ? "" : `<label>Розмір</label><div class="inline">${F.presets.map(p => `<button class="btn ${pct === p ? "p" : ""}" data-pct="${p}">${p} %</button>`).join("")}
+            <input id="fc" placeholder="інший: 40 або 1500 грн" value="${esc(pick.custom)}" style="width:190px"></div>
+            <div class="muted small" style="margin-top:4px" id="fee">${pct ? `Внесок: ${fmt(feeOf(pct))} за дитину` : ""}</div>`}
+          <label>З якого місяця</label><div class="inline">${opts.map(o => `<button class="btn ${pick.from === o.k ? "p" : ""}" data-from="${o.k}">${esc(o.t)}</button>`).join("")}</div>
+          <label>${mode === "cnl" ? "Причина скасування (обов'язково, бачать лише керівництво)" : "Підстава / коментар (необов'язково, бачать лише керівництво; для президента — проєкт рішення)"}</label><textarea id="fm"></textarea>
+          ${F.n_kids >= 2 && mode !== "cnl" ? `<div class="muted small">У родині 2+ дітей — діє більша з двох: це рішення або автоматичні 10 %.</div>` : ""}
+          <div class="actions"><button class="btn ok" data-act="ok">✅ Ухвалити</button><button class="btn" data-act="pr">📨 На розгляд президенту</button>
+            ${F.cur ? `<button class="btn" id="bk">Назад</button>` : ""}<button class="btn" id="cls">Закрити</button></div></div>`;
+      }
+      W.innerHTML = h + recs;
+      const q = id => W.querySelector(id);
+      if (q("#cls")) q("#cls").onclick = close;
+      if (q("#bk")) q("#bk").onclick = () => { mode = "view"; draw(); };
+      W.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => { mode = b.dataset.mode; pick = {pct: null, custom: "", from: ""}; draw(); });
+      const keep = () => { const ta = q("#fm"); return ta ? ta.value : ""; };
+      W.querySelectorAll("[data-pct]").forEach(b => b.onclick = () => { const t = keep(); pick.pct = +b.dataset.pct; pick.custom = ""; draw(); q("#fm").value = t; });
+      W.querySelectorAll("[data-from]").forEach(b => b.onclick = () => { const t = keep(); pick.from = b.dataset.from; draw(); q("#fm").value = t; });
+      if (q("#fc")) q("#fc").oninput = e => { pick.custom = e.target.value; if (pick.custom) { pick.pct = null; W.querySelectorAll("[data-pct]").forEach(b => b.classList.remove("p")); q("#fee").textContent = ""; } };
+      W.querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
+        if (mode !== "cnl" && !pick.pct && !pick.custom.trim()) return toast("Оберіть розмір");
+        if (!pick.from) return toast("Оберіть, з якого місяця");
+        const comment = q("#fm").value.trim();
+        if (mode === "cnl" && !comment) return toast("Напишіть причину скасування");
+        const what = b.dataset.act === "ok" ? "Ухвалити рішення? Члена ГО буде повідомлено." : "Передати на розгляд Почесному президенту?";
+        if (!confirm(what)) return;
+        b.disabled = true;
+        const r = await call("fs_do", {rid, mid: F.mid, mode, act: b.dataset.act, pct: pick.pct, custom: pick.custom.trim(), from: pick.from, comment});
+        b.disabled = false;
+        if (r) { toast(r.note); F = r.fs; mode = F.cur ? "view" : "new"; pick = {pct: null, custom: "", from: ""}; draw(); done && done(r); }
+      });
+      W.querySelectorAll("[data-r]").forEach(b => b.onclick = async () => {
+        const a = b.dataset.r;
+        if (a !== "redoid" && !confirm({okid: "Ухвалити рішення як у проєкті?", again: "Надіслати президенту знову?", close: "Закрити без рішення?"}[a])) return;
+        b.disabled = true;
+        const r = await call("fs_do", {rid, rec: +b.dataset.id, act: a});
+        b.disabled = false;
+        if (r) { toast(r.note); F = r.fs; mode = a === "redoid" ? (F.cur ? "chg" : "new") : (F.cur ? "view" : "new"); pick = {pct: null, custom: "", from: ""}; draw(); done && done(r); }
+      });
+    }
+    await load(mid0);
+  });
+}
 if (LIVE) {
   document.querySelectorAll(".demo-flag").forEach(el => el.style.display = "none");  // 2.33.2: справжні дані — без «ДЕМО»
   const LT = [["new","🆕 Нові"],["work","⏳ В роботі"],["late","⌛ Прострочені"],["closed","🏁 Закриті"]];
@@ -950,13 +1121,15 @@ if (LIVE) {
     let det = `<div class="empty"><b>📥</b>Оберіть картку зліва</div>`;
     if (sel && !x) det = `<div class="empty"><b>⏳</b>Відкриваю картку…</div>`;
     if (x) {
-      const acts = x.buttons.map(r => r.map(b => `<button class="btn ${/^(✅|📋)/.test(b.text) ? "ok" : /^❌/.test(b.text) ? "er" : ""}" data-press="${esc(b.data)}" data-label="${esc(b.text)}">${esc(b.text)}</button>`).join("")).join("");
+      const own = (x.claim_row ? `<button class="btn ${x.status !== "closed" && x.buttons.length ? "ok" : ""}" data-claim="${x.claim_row}">${x.buttons.length ? "📋 Розглянути перерахунок" : "📅 Відкрити заявку"}</button>` : "")
+        + (x.fs ? `<button class="btn" data-fs="1">🤝 Фінансова підтримка</button>` : "");  // 2.65.0: вікном тут, не в чаті
+      const acts = own + x.buttons.map(r => r.map(b => `<button class="btn ${/^(✅|📋)/.test(b.text) ? "ok" : /^❌/.test(b.text) ? "er" : ""}" data-press="${esc(b.data)}" data-label="${esc(b.text)}">${esc(b.text)}</button>`).join("")).join("");
       det = `<div class="dhead"><div style="font-size:30px">${x.icon}</div><div><div class="ttl">${esc(x.title)}</div><div class="yline"></div></div></div>
         <dl class="meta"><dt>Картка</dt><dd>${x.id} · ${esc(x.label)}</dd><dt>Від кого</dt><dd>${esc(x.from)}</dd><dt>Надійшло</dt><dd>${x.when}</dd>
         ${x.due ? `<dt>Строк</dt><dd>${esc(x.due)}${x.ext ? ` (продовжено: ${x.ext})` : ""}</dd>` : ""}<dt>Статус</dt><dd>${badge(x.status)}${x.decision ? " — " + esc(x.decision) : ""}</dd></dl>
         <div class="body">${esc(x.text)}</div>${liveFiles(x.files)}
         <div class="actions">${acts || `<span class="muted small">Дій немає — картку закрито.</span>`}</div>
-        <div class="muted small" style="margin-top:6px">Дії виконуються так само, як у Telegram: результат з'явиться і в чаті з Сокіл Цифровий.</div>
+        ${x.buttons.some(r => r.some(b => !b.data.startsWith("ib:"))) ? `<div class="muted small" style="margin-top:6px">Дії виконуються так само, як у Telegram: результат з'явиться і в чаті з Сокіл Цифровий.</div>` : ""}
         <h3>Історія</h3><div class="hist">${x.hist.map(h => `<div><i>${h[0]}</i>${esc(h[1])}</div>`).join("")}</div>`;
     }
     split(c, listHtml, det, !!sel);
@@ -966,6 +1139,9 @@ if (LIVE) {
     c.querySelectorAll("[data-id]").forEach(b => b.onclick = () => go("inbox", Number(b.dataset.id)));
     if (x) {
       c.querySelectorAll("[data-lf]").forEach(el => el.onclick = () => { const f = x.files[+el.dataset.lf]; if (f.img) viewImg(f.url); else window.open(f.url, "_blank"); });
+      const upd = r => { if (r && r.card) L.card = r.card; L.items = null; render(); };
+      c.querySelectorAll("[data-claim]").forEach(b => b.onclick = () => claimModal(+b.dataset.claim, upd));
+      c.querySelectorAll("[data-fs]").forEach(b => b.onclick = () => fsModal(x.rid, upd));
       c.querySelectorAll("[data-press]").forEach(b => b.onclick = async () => {
         const data = b.dataset.press, label = b.dataset.label;
         if (data.startsWith("ib:r:")) {
