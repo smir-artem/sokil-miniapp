@@ -34,7 +34,7 @@
     ".swc td.l,.swc th.l{text-align:left}.swc tr:nth-child(even) td{background:#fafafa}",
     ".swc table.st tr.z0 td:first-child{box-shadow:inset 4px 0 0 #FFEC02}.swc table.st tr.z1 td:first-child{box-shadow:inset 4px 0 0 #9aa0a6}.swc table.st tr.z2 td:first-child{box-shadow:inset 4px 0 0 #d9dce0}" +
     ".swc-zones{display:flex;flex-wrap:wrap;gap:6px 14px;margin:6px 0;font-size:12px;color:#555}.swc-zones span:before{content:'';display:inline-block;width:10px;height:10px;margin-right:5px;vertical-align:-1px;border-radius:2px}.swc-zones .z0:before{background:#FFEC02}.swc-zones .z1:before{background:#9aa0a6}.swc-zones .z2:before{background:#d9dce0}" +
-    ".swc table.st{table-layout:fixed}.swc table.st th,.swc table.st td{width:38px}.swc table.st th:first-child,.swc table.st td:first-child{width:30px}.swc table.st .l{width:auto;overflow:hidden;text-overflow:ellipsis}.swc table.st th.m,.swc table.st td.m{width:58px}",
+    ".swc table.st{table-layout:fixed}.swc table.st th,.swc table.st td{width:38px}.swc table.st th:first-child,.swc table.st td:first-child{width:42px;white-space:nowrap}.swc table.st .l{width:auto;overflow:hidden;text-overflow:ellipsis}.swc table.st th.m,.swc table.st td.m{width:58px}",
     ".swc td.pts{font-weight:700;background:#fff8c4!important}",
     ".swc .lg{width:22px;height:22px;object-fit:contain;vertical-align:middle;margin-right:6px}",
     ".swc .lnk{color:var(--k);text-decoration:none;border-bottom:1px dotted #999;cursor:pointer}",
