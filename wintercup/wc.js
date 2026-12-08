@@ -32,6 +32,8 @@
     ".swc th{background:var(--k);color:#fff;font-weight:500;font-size:13px;padding:6px 4px}",
     ".swc td{padding:6px 4px;border-bottom:1px solid #e5e5e5;text-align:center}",
     ".swc td.l,.swc th.l{text-align:left}.swc tr:nth-child(even) td{background:#fafafa}",
+    ".swc table.st tr.z0 td:first-child{box-shadow:inset 4px 0 0 #FFEC02}.swc table.st tr.z1 td:first-child{box-shadow:inset 4px 0 0 #9aa0a6}.swc table.st tr.z2 td:first-child{box-shadow:inset 4px 0 0 #d9dce0}" +
+    ".swc-zones{display:flex;flex-wrap:wrap;gap:6px 14px;margin:6px 0;font-size:12px;color:#555}.swc-zones span:before{content:'';display:inline-block;width:10px;height:10px;margin-right:5px;vertical-align:-1px;border-radius:2px}.swc-zones .z0:before{background:#FFEC02}.swc-zones .z1:before{background:#9aa0a6}.swc-zones .z2:before{background:#d9dce0}" +
     ".swc table.st{table-layout:fixed}.swc table.st th,.swc table.st td{width:38px}.swc table.st th:first-child,.swc table.st td:first-child{width:30px}.swc table.st .l{width:auto;overflow:hidden;text-overflow:ellipsis}.swc table.st th.m,.swc table.st td.m{width:58px}",
     ".swc td.pts{font-weight:700;background:#fff8c4!important}",
     ".swc .lg{width:22px;height:22px;object-fit:contain;vertical-align:middle;margin-right:6px}",
@@ -166,15 +168,26 @@
       return '<div class="swc-empty">Таблиця з’явиться після перших матчів.</div>';
     return st.map(function (s) {
       if (s.kind !== "table") return viewRounds(c, s);
+      var zoneOf = function (pos) {  // 0.56.0: зони місць (жирна смужка + легенда)
+        var n = parseInt(String(pos), 10), z = s.zones || [];
+        for (var i = 0; i < z.length; i++) if (n >= z[i].from && n <= z[i].to) return i;
+        return -1;
+      };
       var rows = s.table.map(function (r) {
-        return "<tr><td>" + r.pos + '</td><td class="l">' + tname(r.team, true) + "</td><td>" + r.p + '</td><td class="hide-s">' + r.w +
+        var zi = zoneOf(r.pos);
+        return '<tr' + (zi >= 0 ? ' class="z' + (zi % 3) + '"' : "") + "><td>" + r.pos + '</td><td class="l">' + tname(r.team, true) + "</td><td>" + r.p + '</td><td class="hide-s">' + r.w +
           '</td><td class="hide-s">' + r.d + '</td><td class="hide-s">' + r.l + '</td><td class="m">' + r.gf + "–" + r.ga + '</td><td class="hide-s">' +
-          (r.gd > 0 ? "+" : "") + r.gd + '</td><td class="pts">' + r.pts + (r.adj ? "*" : "") + "</td></tr>";
+          (r.gd > 0 ? "+" : "") + r.gd + "</td>" + (s.ksc ? '<td title="Коефіцієнт сили суперників">' + (r.ksc || 0) + "</td>" : "") +
+          '<td class="pts">' + r.pts + (r.adj ? "*" : "") + "</td></tr>";
       }).join("");
       var note = s.note ? '<div class="swc-note">* ' + esc(s.note) + "</div>" : "";
+      if (s.zones && s.zones.length) note = '<div class="swc-zones">' + s.zones.map(function (z, i) {
+        return '<span class="z' + (i % 3) + '">' + (z.from === z.to ? z.from : z.from + "–" + z.to) + " місце" + (z.label ? " — " + esc(z.label) : "") + "</span>";
+      }).join("") + "</div>" + note;
+      if (s.fixed) note += '<div class="swc-note">Таблицю зафіксовано ' + esc(s.fixed.split("-").reverse().join(".")) + ".</div>";
       return (s.name || st.length > 1 ? "<h3>" + esc(s.name || "Таблиця") + "</h3>" : "") +
         '<table class="st"><tr><th>#</th><th class="l">Команда</th><th title="Ігри">І</th><th class="hide-s" title="Виграші">В</th><th class="hide-s" title="Нічиї">Н</th>' +
-        '<th class="hide-s" title="Поразки">П</th><th class="m" title="Голи">М</th><th class="hide-s" title="Різниця">±</th><th title="Очки">О</th></tr>' + rows + "</table>" + note;
+        '<th class="hide-s" title="Поразки">П</th><th class="m" title="Голи">М</th><th class="hide-s" title="Різниця">±</th>' + (s.ksc ? '<th title="Коефіцієнт сили суперників">КСС</th>' : "") + '<th title="Очки">О</th></tr>' + rows + "</table>" + note;
     }).join("");
   }
 
