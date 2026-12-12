@@ -49,6 +49,7 @@
     ".swc-ev .swc-lu{display:block;margin-top:8px;border-top:1px dashed #ddd;padding-top:6px}.swc-lu .t{display:block;font-weight:700;font-size:12px;color:var(--m);margin-bottom:4px}.swc-lu .c{display:grid;grid-template-columns:1fr 1fr;gap:10px}.swc-lu .c>div{display:block}.swc-lu .p{display:block;font-size:13px;line-height:1.5}.swc-lu .c>div:first-child .p{text-align:right}",
     ".swc-badge{display:inline-block;background:#fff3cd;color:#7a5b00;border-radius:4px;padding:0 5px;font-size:11px}",
     ".swc-alert{background:#d32f2f;color:#fff;padding:9px 12px;font-size:13px;line-height:1.35;border-radius:10px 10px 0 0}.swc-alert.off{background:#2e7d32}.swc-alert+.swc-head,.swc-alert+.swc-wk-h{border-radius:0}",
+    ".swc-dly3{display:none}@media(min-width:561px){.swc-wm .swc-dly2{display:none}.swc-wm .swc-dly3{display:block;color:#b26a00;font-weight:600;font-size:12px;margin-top:2px}}",
     ".swc-dly{color:#b26a00;font-weight:600}.swc-m .s.paused,.swc-wm .ws.paused,.swc-sm .ws.paused{background:#ffe600;color:#111;font-weight:700;font-size:11px;border-radius:5px;padding:2px 4px}.swc-dly2{display:block;color:#b26a00;font-weight:600;font-size:11px;line-height:1.25;margin-top:2px}.swc-wm .wt.dl,.swc-sm .wt.dl{align-items:stretch}.swc-wm .wt.dl i,.swc-sm .wt.dl i{height:auto;min-height:16px}",
     ".swc-teams{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin-top:10px}",
     ".swc-team{border:1px solid #e5e5e5;border-radius:8px;padding:10px;background:#fff;cursor:pointer;display:flex;align-items:center;gap:8px}",
@@ -575,8 +576,9 @@
           '<div class="swc-wmeta">' + esc(meta.join(" · ")) + "</div>" + pv + "</div>";
         return;
       }
+      var dl3 = dt && !played && !live ? '<div class="swc-dly3">' + esc(dt) + (m.exp ? ", очікується о " + esc(m.exp) : "") + "</div>" : "";  // широкий екран: підпис у рядок під командами
       h += '<div class="swc-wm' + clk + '"' + at + ">" + left + '<div class="n"><span>' + esc(team(m.home).name) + '</span><span class="d"> — </span><span>' + esc(team(m.away).name) +
-        "</span></div>" + mid + '<div class="swc-wmeta">' + esc(meta.join(" · ")) + "</div>" + pv + "</div>";
+        "</span>" + dl3 + "</div>" + mid + '<div class="swc-wmeta">' + esc(meta.join(" · ")) + "</div>" + pv + "</div>";
     });
     if (this.side) h += "</div>";
     else h += '<div class="swc-foot">' + (d.updated ? "Останні зміни: " + esc(d.updated) + ". " : "") + "Дані — система турніру Sokil Winter Cup.</div></div>";
