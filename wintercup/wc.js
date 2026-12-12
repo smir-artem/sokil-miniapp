@@ -48,7 +48,7 @@
     ".swc-ev div{display:grid;grid-template-columns:1fr 40px 1fr;gap:6px}.swc-ev .h{text-align:right}",
     ".swc-ev .swc-lu{display:block;margin-top:8px;border-top:1px dashed #ddd;padding-top:6px}.swc-lu .t{display:block;font-weight:700;font-size:12px;color:var(--m);margin-bottom:4px}.swc-lu .c{display:grid;grid-template-columns:1fr 1fr;gap:10px}.swc-lu .c>div{display:block}.swc-lu .p{display:block;font-size:13px;line-height:1.5}.swc-lu .c>div:first-child .p{text-align:right}",
     ".swc-badge{display:inline-block;background:#fff3cd;color:#7a5b00;border-radius:4px;padding:0 5px;font-size:11px}",
-    ".swc-alert{background:#d32f2f;color:#fff;padding:9px 12px;font-size:13px;line-height:1.35;border-radius:10px 10px 0 0}.swc-alert.off{background:#2e7d32}.swc-alert+.swc-head,.swc-alert+.swc-wk-h{border-radius:0}",
+    ".swc-alert{display:flex;align-items:center;gap:12px;background:linear-gradient(90deg,#b71c1c,#e53935);color:#fff;padding:14px 16px;border-radius:10px 10px 0 0;border-bottom:4px solid #ffec02}.swc-alert.off{background:linear-gradient(90deg,#1b5e20,#43a047)}.swc-alert+.swc-head,.swc-alert+.swc-wk-h{border-radius:0}.swc-al-i{flex:none;font-size:30px;line-height:1;animation:swc-bl 1.3s ease-in-out infinite}.swc-alert.off .swc-al-i{animation:none}.swc-al-t{display:block;font-size:20px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;line-height:1.15}.swc-al-s{display:block;font-size:14px;line-height:1.3;margin-top:3px;opacity:.96}.swc-side .swc-alert{padding:10px 12px;gap:9px}.swc-side .swc-al-i{font-size:22px}.swc-side .swc-al-t{font-size:15px}.swc-side .swc-al-s{font-size:12px}@keyframes swc-bl{50%{opacity:.3}}@media(prefers-reduced-motion:reduce){.swc-al-i{animation:none}}@media(max-width:560px){.swc-al-t{font-size:17px}.swc-al-s{font-size:13px}}",
     ".swc-dly3{display:none}@media(min-width:561px){.swc-wm .swc-dly2{display:none}.swc-wm .swc-dly3{display:block;color:#b26a00;font-weight:600;font-size:12px;margin-top:2px}}",
     ".swc-dly{color:#b26a00;font-weight:600}.swc-m .s.paused,.swc-wm .ws.paused,.swc-sm .ws.paused{background:#ffe600;color:#111;font-weight:700;font-size:11px;border-radius:5px;padding:2px 4px}.swc-dly2{display:block;color:#b26a00;font-weight:600;font-size:11px;line-height:1.25;margin-top:2px}.swc-wm .wt.dl,.swc-sm .wt.dl{align-items:stretch}.swc-wm .wt.dl i,.swc-sm .wt.dl i{height:auto;min-height:16px}",
     ".swc-teams{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin-top:10px}",
@@ -144,9 +144,9 @@
   function alertBar(d) {  // повітряна тривога (дані сайту: alert = {on, since, clear})
     var a = d && d.alert;
     if (!a) return "";
-    return '<div class="swc-alert' + (a.on ? "" : " off") + '">' + (a.on
-      ? "🔴 <b>Повітряна тривога — червоний рівень.</b> Матчі призупинено до відбою (з " + esc(a.since) + ")."
-      : "✅ <b>Відбій тривоги</b> о " + esc(a.clear || "") + ". Матчі відновляться за кілька хвилин — розклад може зсунутися.") + "</div>";
+    return '<div class="swc-alert' + (a.on ? "" : " off") + '"><span class="swc-al-i">' + (a.on ? "🚨" : "✅") + "</span><div>" + (a.on
+      ? '<b class="swc-al-t">Повітряна тривога</b><span class="swc-al-s">Червоний рівень. Матчі призупинено до відбою · з ' + esc(a.since) + "</span>"
+      : '<b class="swc-al-t">Відбій тривоги</b><span class="swc-al-s">Відбій о ' + esc(a.clear || "") + ". Матчі відновляться за кілька хвилин, розклад може зсунутися.</span>") + "</div></div>";
   }
   function load(force) {
     if (CUR && !force) return Promise.resolve(CUR);
