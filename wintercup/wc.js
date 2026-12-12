@@ -48,6 +48,7 @@
     ".swc-ev div{display:grid;grid-template-columns:1fr 40px 1fr;gap:6px}.swc-ev .h{text-align:right}",
     ".swc-ev .swc-lu{display:block;margin-top:8px;border-top:1px dashed #ddd;padding-top:6px}.swc-lu .t{display:block;font-weight:700;font-size:12px;color:var(--m);margin-bottom:4px}.swc-lu .c{display:grid;grid-template-columns:1fr 1fr;gap:10px}.swc-lu .c>div{display:block}.swc-lu .p{display:block;font-size:13px;line-height:1.5}.swc-lu .c>div:first-child .p{text-align:right}",
     ".swc-badge{display:inline-block;background:#fff3cd;color:#7a5b00;border-radius:4px;padding:0 5px;font-size:11px}",
+    ".swc-alert{background:#d32f2f;color:#fff;padding:9px 12px;font-size:13px;line-height:1.35;border-radius:10px 10px 0 0}.swc-alert.off{background:#2e7d32}.swc-alert+.swc-head,.swc-alert+.swc-wk-h{border-radius:0}",
     ".swc-dly{color:#b26a00;font-weight:600}.swc-m .s.paused,.swc-wm .ws.paused,.swc-sm .ws.paused{background:#ffe600;color:#111;font-weight:700;font-size:11px;border-radius:5px;padding:2px 4px}.swc-dly2{display:block;color:#b26a00;font-weight:600;font-size:11px;line-height:1.25;margin-top:2px}.swc-wm .wt.dl,.swc-sm .wt.dl{align-items:stretch}.swc-wm .wt.dl i,.swc-sm .wt.dl i{height:auto;min-height:16px}",
     ".swc-teams{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin-top:10px}",
     ".swc-team{border:1px solid #e5e5e5;border-radius:8px;padding:10px;background:#fff;cursor:pointer;display:flex;align-items:center;gap:8px}",
@@ -138,6 +139,13 @@
   function getJSON(path) {
     return fetch(BASE + path + "?t=" + Math.floor(Date.now() / 60000), { cache: "no-store" })
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
+  }
+  function alertBar(d) {  // повітряна тривога (дані сайту: alert = {on, since, clear})
+    var a = d && d.alert;
+    if (!a) return "";
+    return '<div class="swc-alert' + (a.on ? "" : " off") + '">' + (a.on
+      ? "🔴 <b>Повітряна тривога</b> з " + esc(a.since) + ". Матчі призупинено до відбою."
+      : "✅ <b>Відбій тривоги</b> о " + esc(a.clear || "") + ". Матчі відновляться за кілька хвилин — розклад може зсунутися.") + "</div>";
   }
   function load(force) {
     if (CUR && !force) return Promise.resolve(CUR);
@@ -425,7 +433,7 @@
     if (!cats.length) cats = [{ name: "", matches: [], teams: [], stages: [], scorers: [], empty: true }];
     var c = cats.filter(function (x) { return x.name === self.cat; })[0] || cats[0];
     this.cat = c.name;
-    var h = '<div class="swc"><div class="swc-head"><b>' + esc(d.name) + "</b><small>" + esc([d.season + (d.archive ? " · архів" : ""), this.fixedCat ? c.name : ""].filter(Boolean).join(" · ")) + "</small></div>";
+    var h = '<div class="swc">' + alertBar(d) + '<div class="swc-head"><b>' + esc(d.name) + "</b><small>" + esc([d.season + (d.archive ? " · архів" : ""), this.fixedCat ? c.name : ""].filter(Boolean).join(" · ")) + "</small></div>";
     if (!this.fixedSeason && SEASONS.length) {
       var opts = [["", (CUR.season || "Поточний") + " · поточний"]].concat(SEASONS.map(function (x) { return [x.season, x.season]; }));
       h += '<div class="swc-cats swc-seasons">' + opts.map(function (o) { return '<button data-season="' + esc(o[0]) + '"' + (o[0] === self.season ? ' class="on"' : "") + ">" + esc(o[1]) + "</button>"; }).join("") + "</div>";
@@ -513,7 +521,7 @@
     });
     if (this.day) all = all.filter(function (x) { return new Date(x.m.date + "T12:00:00").getDay() === (self.day === "sun" ? 0 : 6); });
     var ttl = ((d.name || "Sokil Winter Cup") + " " + (d.season || "")).trim();
-    var h = '<div class="swc' + (this.side ? " swc-side" : "") + '"><div class="swc-wk-h"><span class="swc-wk-t">' + esc(ttl) + "</span><b>" + (this.side ? "Матчі вікенду" : "Розклад вікенду") + "</b>";
+    var h = '<div class="swc' + (this.side ? " swc-side" : "") + '">' + alertBar(d) + '<div class="swc-wk-h"><span class="swc-wk-t">' + esc(ttl) + "</span><b>" + (this.side ? "Матчі вікенду" : "Розклад вікенду") + "</b>";
     if (!all.length) { this.el.innerHTML = h + '<small>' + esc(d.name || "Sokil Winter Cup") + '</small></div><div class="swc-empty">Розклад матчів ще не опубліковано.</div></div>'; return; }
     var blocks = {};
     all.forEach(function (x) { var k = blockStart(x.m.date); (blocks[k] = blocks[k] || []).push(x); });
