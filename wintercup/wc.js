@@ -12,6 +12,7 @@
   var me = document.currentScript;
   var BASE = (me && me.src ? me.src : "").replace(/[^\/]*(\?.*)?$/, "");
   var FOLD = false, DATA = null, CUR = null, ARCH = {}, SEASONS = [], LOADING = null;
+  var LVD = null, LVAT = 0, LVFAIL = 0, LVSKIP = 0, LVKEY = "";   // швидкий канал: поточний рахунок матчу, що триває
   var VIEWS = [["table", "Турнір"], ["matches", "Матчі"], ["scorers", "Бомбардири"], ["teams", "Команди"]];
   var MONTHS = ["січня", "лютого", "березня", "квітня", "травня", "червня", "липня", "серпня", "вересня", "жовтня", "листопада", "грудня"];
   var DAYS = ["неділя", "понеділок", "вівторок", "середа", "четвер", "пʼятниця", "субота"];
@@ -80,7 +81,16 @@
     ".swc-sm .n{line-height:1.3;font-size:13px}.swc-sm .ws{text-align:center;font-weight:700;font-size:12px;background:var(--k);color:var(--y);border-radius:5px;padding:2px 0}",
     ".swc-sm .ws.none{background:none;color:var(--m);font-weight:400}.swc-sm .ws.live{background:#2e7d32;color:#fff;font-size:10px;font-weight:600}.swc-sm .ws small{display:block;font-weight:400;font-size:10px}",
     ".swc-sm .swc-wmeta{grid-column:2/4;text-align:left;font-size:11px}.swc-more{padding:9px 12px;text-align:center;font-size:13px}.swc-more a{color:var(--k);text-decoration:underline}",
-    "@media(max-width:560px){.swc{font-size:14px}.swc .hide-s{display:none}.swc-wm{grid-template-columns:84px minmax(0,1fr) 54px;padding:7px 2px}.swc-wm .n span{display:block}.swc-wm .n .d{display:none}.swc-wm .n{font-size:14px}.swc-wm .wt.big{font-size:17px}.swc-wm .swc-wmeta{grid-column:2/4;text-align:left;font-size:11px;white-space:normal}.swc-wkday{font-size:15px}.swc-m .s{min-width:56px;font-size:15px}.swc-tabs button{padding:8px 10px}}"
+    "@media(max-width:560px){.swc{font-size:14px}.swc .hide-s{display:none}.swc-wm{grid-template-columns:84px minmax(0,1fr) 54px;padding:7px 2px}.swc-wm .n span{display:block}.swc-wm .n .d{display:none}.swc-wm .n{font-size:14px}.swc-wm .wt.big{font-size:17px}.swc-wm .swc-wmeta{grid-column:2/4;text-align:left;font-size:11px;white-space:normal}.swc-wkday{font-size:15px}.swc-m .s{min-width:56px;font-size:15px}.swc-tabs button{padding:8px 10px}}",
+    ".swc .lv-l{display:none}.swc .lv-s{display:inline}@media(min-width:561px){.swc-wm .lv-l{display:inline}.swc-wm .lv-s{display:none}}",
+    ".swc .ws small,.swc-m .s small{display:block;font-weight:400;font-size:10px;line-height:1.25;margin-top:1px;white-space:nowrap}",
+    ".swc .ws.rd,.swc-m .s.rd{background:#fff;color:#111;box-shadow:inset 0 0 0 1.5px #111}.swc .ws.rd small,.swc-m .s.rd small{color:#555}",
+    ".swc .ws.lv,.swc-m .s.lv{background:#1f7a2e;color:#fff}.swc .ws.lv small,.swc-m .s.lv small{color:#fff}",
+    ".swc .ws.pz,.swc-m .s.pz{background:#ffe600;color:#111}.swc .ws.pz small,.swc-m .s.pz small{color:#111}",
+    ".swc .ws.pr small,.swc-m .s.pr small{color:#fff}",
+    ".swc-wm.lvr{grid-template-columns:78px minmax(0,1fr) 150px 215px}.swc-sm.lvr{grid-template-columns:84px 1fr 66px}",
+    ".swc-lev{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:2px 14px;font-size:12px;color:var(--m);margin:4px 0 0 88px}.swc-lev b{font-weight:600;color:var(--k)}.swc-sm .swc-lev{margin-left:0;font-size:11px}.swc-m .swc-lev{margin-left:0;justify-content:center}",
+    "@media(max-width:560px){.swc-wm.lvr{grid-template-columns:84px minmax(0,1fr) 78px}.swc-lev{margin-left:0}}"
   ].join("\n");
 
   function esc(s) {
@@ -269,10 +279,75 @@
     var t = delayText(m);
     return t ? '<span class="swc-dly">⏱ ' + t + (m && m.exp ? ", очікується о " + m.exp : "") + "</span>" : "";
   }
+  // ───────────── поточний рахунок (0.63.0) ─────────────
+  // Джерела: швидкий канал (DATA.live → LVD, раз на кілька секунд) або запасний — m.lv з data.json (без хвилини).
+  function lvOf(m) {
+    if (LVD && LVD.id && LVD.id === m.id && Date.now() - LVAT < 90000) return LVD;
+    return m.lv && (m.status === "live" || m.status === "paused") ? m.lv : null;
+  }
+  function lvMin(lv) {
+    if (lv !== LVD || !lv.mx || (lv.st !== "live" && lv.st !== "pause" && lv.st !== "break")) return 0;
+    if (lv.st === "break") return 0;
+    var s = (+lv.s || 0) + (lv.run ? (Date.now() - LVAT) / 1000 : 0);
+    return Math.max(1, Math.min(+lv.mx, Math.floor(s / 60) + 1));
+  }
+  function lvView(m) {   // → { cls, html } для плашки рахунку; null — матч не в «живому» стані
+    var lv = lvOf(m);
+    if (!lv || !lv.st) return null;
+    var sc = (lv.sc || [0, 0]).join(":"), mn = lvMin(lv), mt = mn ? " · " + mn + "’" : "";
+    function two(l, sh) { return '<span class="lv-l">' + esc(l) + '</span><span class="lv-s">' + esc(sh) + "</span>"; }
+    var cls = "pr", sub = "";
+    if (lv.st === "wait") { cls = "rd"; sub = two("Матч скоро розпочнеться", "скоро початок"); }
+    else if (lv.st === "live") { cls = "lv"; sub = two("Матч триває" + mt, "триває" + mt); }
+    else if (lv.st === "break") { cls = "lv"; sub = two("Перерва", "перерва"); }
+    else if (lv.st === "pause") {
+      var why = lv.pz === "повітряна тривога" ? "тривога" : lv.pz === "інша причина" ? "" : lv.pz || "";
+      cls = "pz"; sub = two("Пауза" + (why ? ": " + why : "") + mt, "пауза" + mt);
+    }
+    else if (lv.st === "end") { sub = two("Завершено", "завершено"); }
+    return { cls: cls, html: esc(sc) + (sub ? "<small>" + sub + "</small>" : "") };
+  }
+  function lvEv(m) {   // голи під рядком; гол без автора (з табло) — «гол (команда)»
+    var lv = lvOf(m);
+    if (!lv || !lv.ev || !lv.ev.length || lv.st === "wait") return "";
+    return '<div class="swc-lev">' + lv.ev.map(function (e) {
+      var tm = esc(team(e.side === "h" ? m.home : m.away).name);
+      var who = e.type === "own" ? esc(pn(e.who)) + " (авт.)" : e.who ? esc(pn(e.who)) + " (" + tm + ")" : "гол (" + tm + ")";
+      return "<span>⚽ <b>" + (e.min != null ? esc(e.min) + "’" : "") + "</b> " + who + (e.pen ? " (пен.)" : "") + "</span>";
+    }).join("") + "</div>";
+  }
+  function lvNeeded() {   // опитуємо лише в «матчеве вікно»: матч іде або починається найближчим часом
+    if (!CUR || !CUR.live) return false;
+    var n = kyivNow(), need = false;
+    (CUR.categories || []).forEach(function (c) {
+      (c.matches || []).forEach(function (m) {
+        if (m.date !== n.date || m.status === "played") return;
+        if (m.status === "live" || m.status === "paused") { need = true; return; }
+        var p = String(m.time || "").split(":");
+        if (p.length < 2) return;
+        var d = (+p[0]) * 60 + (+p[1]) - n.min;
+        if (d <= 40 && d >= -180) need = true;
+      });
+    });
+    return need;
+  }
+  function pollLive(redraw) {
+    if (document.hidden || LVSKIP > Date.now() || !lvNeeded()) return;
+    fetch(CUR.live + "?t=" + Date.now(), { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (j) {
+        LVFAIL = 0;
+        LVD = j; LVAT = Date.now();
+        var key = JSON.stringify([j.id, j.st, j.sc, j.ev, j.pz, lvMin(j)]);
+        if (key !== LVKEY) { LVKEY = key; redraw(); }
+      })
+      .catch(function () { if (++LVFAIL >= 3) { LVFAIL = 0; LVSKIP = Date.now() + 120000; } });   // швидкий канал недоступний — спокійно лишаємось на data.json
+  }
   function matchRow(m, mode) {  // mode: "" — за датами; "round" — у раунді плей-офф; "tour" — у турі
     var inRound = mode === "round";
     var s, cls = "s";
     if (m.status === "played") s = esc(m.score) + (m.pens ? '<div style="font-size:11px;font-weight:400">пен. ' + esc(m.pens) + "</div>" : "");
+    else if (lvView(m)) { var vm = lvView(m); s = vm.html; cls += " " + vm.cls; }
     else if (m.status === "live") { s = "триває"; cls += " live"; }
     else if (m.status === "paused") { s = "⏸ призупинено"; cls += " paused"; }
     else { s = "–"; cls += " none"; }   // ще не зіграно: прочерк (час — у підписі), як у віджеті розкладу
@@ -285,6 +360,7 @@
     var dly = delayTag(m);
     if (dly) meta.push(dly);
     var ev = (m.events && m.events.length) || m.lu ? evBlock(m, false, true) : "";
+    if (lvOf(m) && m.status !== "played") ev = lvEv(m) + ev;
     return '<div class="swc-m"><div class="h">' + esc(team(m.home).name) + " " + logo(team(m.home)) + '</div><div class="' + cls + '">' + s +
       "</div><div>" + logo(team(m.away)) + esc(team(m.away).name) + "</div>" + (meta.length ? '<div class="swc-meta">' + meta.join(" · ") + "</div>" : "") + ev + "</div>";
   }
@@ -562,15 +638,18 @@
       }
       if (hide) return;
       var played = m.status === "played", live = m.status === "live" || m.status === "paused", time = esc(m.time || "—");
-      var dt = delayText(m);
-      var left = played || live ? '<div class="wt">' + time + "</div>" : '<div class="wt big' + (dt ? " dl" : "") + '"><i></i><span>' + time + (dt ? '<span class="swc-dly2">' + esc(dt) + (m.exp ? "<br>очікується о " + esc(m.exp) : "") + "</span>" : "") + "</span></div>";
+      var vw = played ? null : lvView(m);
+      var dt = vw ? "" : delayText(m);
+      var left = (played || live) && !vw ? '<div class="wt">' + time + "</div>" : '<div class="wt big' + (dt ? " dl" : "") + '"><i></i><span>' + time + (dt ? '<span class="swc-dly2">' + esc(dt) + (m.exp ? "<br>очікується о " + esc(m.exp) : "") + "</span>" : "") + "</span></div>";
       var mid = played ? '<div class="ws">' + esc(m.score) + (m.pens ? "<small>пен. " + esc(m.pens) + "</small>" : "") + "</div>"
+        : vw ? '<div class="ws ' + vw.cls + '">' + vw.html + "</div>"
         : m.status === "paused" ? '<div class="ws paused">⏸ пауза</div>' : live ? '<div class="ws live">триває</div>' : '<div class="ws none">–</div>';
       var meta = [x.cat];
       if (m.tour != null) meta.push(m.tour + " тур");
       if (m.stage && !self.side) meta.push(m.stage);
       if (m.tech) meta.push(m.tech);
       var clk = played ? " clk" + (self.open[m.id] ? " open" : "") : "", at = played ? ' data-mid="' + esc(m.id) + '"' : "", pv = played ? evBlock(m, true) : "";
+      if (vw) { clk += " lvr"; pv = lvEv(m); }
       if (self.side) {
         h += '<div class="swc-sm' + clk + '"' + at + ">" + left + '<div class="n">' + esc(team(m.home).name) + "<br>" + esc(team(m.away).name) + "</div>" + mid +
           '<div class="swc-wmeta">' + esc(meta.join(" · ")) + "</div>" + pv + "</div>";
@@ -599,14 +678,20 @@
       .map(function (el) { el.innerHTML = '<div class="swc"><div class="swc-empty">Завантаження…</div></div>'; return new Widget(el); });
     weeks.forEach(function (w) { w.el.innerHTML = '<div class="swc"><div class="swc-empty">Завантаження…</div></div>'; });
     function draw() { ws.forEach(function (w) { w.render(); }); weeks.forEach(function (w) { w.render(); }); }
+    function redrawLive() {   // 0.63.0: перемальовуємо лише коли змінився рахунок, стан чи хвилина; не чіпаємо відкриту картку чи вікно
+      if (document.querySelector(".swc-modal")) return;
+      ws.forEach(function (w) { if (!w.ds && !w.el.querySelector(".swc-m.open")) w.render(); });
+      weeks.forEach(function (w) { w.render(); });
+    }
     load().then(function () {
       return Promise.all(ws.map(function (w) { return w.season ? loadSeason(w.season).then(function (d) { w.ds = d === CUR ? null : d; }) : null; }));
-    }).then(draw).catch(function () {
+    }).then(function () { draw(); pollLive(redrawLive); }).catch(function () {
       els.forEach(function (el) { el.innerHTML = '<div class="swc"><div class="swc-empty">Не вдалося завантажити дані турніру. Спробуйте оновити сторінку.</div></div>'; });
     });
     if (weeks.length) setInterval(function () {  // розклад вікенду — раз на хвилину
       load(true).then(function () { weeks.forEach(function (w) { w.render(); }); }).catch(function () {});
     }, 60000);
+    setInterval(function () { if (CUR) pollLive(redrawLive); }, 12000);   // швидкий канал: поточний рахунок і голи, лише у «матчеве вікно»
     setInterval(function () {  // оновлення раз на 2 хвилини, якщо відкрито не картку гравця
       if (document.querySelector(".swc-modal")) return;
       load(true).then(function () { ws.forEach(function (w) { if (!w.ds && !w.el.querySelector(".swc-m.open")) w.render(); }); }).catch(function () {});
