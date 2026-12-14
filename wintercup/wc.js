@@ -410,9 +410,18 @@
   }
 
   function viewScorers(c) {
-    if (!c.scorers.length) return '<div class="swc-empty">Голів ще немає.</div>';
+    if (c.scorer_lists) {     // 0.64.0: категорія з лігами — окремий залік кожної ліги
+      return c.scorer_lists.map(function (z) {
+        return '<div class="swc-day">' + esc(z.name) + "</div>" + scorerTable(z.rows);
+      }).join("") || '<div class="swc-empty">Голів ще немає.</div>';
+    }
+    return scorerTable(c.scorers);
+  }
+
+  function scorerTable(rows) {
+    if (!rows.length) return '<div class="swc-empty">Голів ще немає.</div>';
     return '<table><tr><th>#</th><th class="l">Гравець</th><th class="l hide-s">Команда</th><th title="Голи">⚽</th><th class="hide-s" title="Ігри">І</th></tr>' +
-      c.scorers.map(function (r) {
+      rows.map(function (r) {
         return "<tr><td>" + r.rank + '</td><td class="l"><a class="lnk" data-player="' + esc(r.pid) + '">' + esc(pn(r.name)) + '</a></td><td class="l hide-s">' +
           tname(r.team, true) + "</td><td><b>" + r.goals + "</b>" + (r.pen ? ' <small title="з пенальті">(' + r.pen + " пен.)</small>" : "") +
           '</td><td class="hide-s">' + r.games + "</td></tr>";
