@@ -1465,7 +1465,7 @@ function finGroupBlock(G, D, withHead) {
     const ks = [...G.kids].sort((a, b) => (b.mdebt >= 0.01) - (a.mdebt >= 0.01) || a.name.localeCompare(b.name, "uk"));
     h += `<div style="overflow-x:auto"><table><tr><th>Дитина</th><th class="num">Нараховано</th><th class="num">Сплачено</th><th>Дата оплати</th><th class="num">Борг за місяць</th><th class="num">Загальний борг</th></tr>
       ${ks.map(k => `<tr class="click" data-kid="${esc(k.id)}" style="${k.mdebt >= 0.01 ? "box-shadow:inset 4px 0 0 var(--er)" : ""}">
-        <td><b>${esc(k.name)}</b>${k.ben ? ` <span class="badge b-in">фін. підтримка ${k.ben}%</span>` : ""}${k.mark ? ` <span class="muted small">${esc(k.mark)}</span>` : ""}${k.part ? ` <span class="muted small">· ${esc(k.part)}</span>` : ""}${k.ahead ? `<br><span class="muted small">📅 наперед: ${esc(k.ahead)}</span>` : ""}</td>
+        <td><b>${esc(k.name)}</b>${k.ben ? ` <span class="badge b-in">фін. підтримка ${k.ben}%</span>` : ""}${k.mark ? ` <span class="muted small">${esc(k.mark)}</span>` : ""}${k.part ? ` <span class="muted small">· ${esc(k.part)}</span>` : ""}${k.ahead ? `<br><span class="muted small">📅 наперед: ${esc(k.ahead)}</span>` : ""}${k.cover >= 0.01 ? `<br><span class="muted small">покрито переплатою інших місяців: ${fmt(k.cover)}</span>` : ""}</td>
         <td class="num">${k.acc ? fmt(k.acc) : "—"}</td><td class="num">${k.paid ? fmt(k.paid) : "—"}</td><td>${esc(k.dates || "")}</td>
         <td class="num">${k.mdebt >= 0.01 ? `<b style="color:var(--er)">${fmt(k.mdebt)}</b>` : "✅"}</td>
         <td class="num">${k.total === null ? "" : k.total >= 0.01 ? `<span style="color:${k.earlier || k.total > k.mdebt + 0.009 ? "var(--er)" : "inherit"}">${fmt(k.total)}</span>` : "0"}</td></tr>`).join("")}</table></div>
@@ -1625,7 +1625,9 @@ if (LIVE) {
     const sel = st.sel.groups || "";
     const inTab = x => tab === "all" || (tab === "mgmt" ? x.mgmt : x.cat === tab);
     const hit = x => !q || x.name.toLowerCase().includes(q) || x.pos.join(" ").toLowerCase().includes(q) || (qd.length >= 3 && x.phone.replace(/\D/g, "").includes(qd));
-    let list = `<div class="tabs">${STABS.map(s => `<button class="tab ${tab === s[0] ? "on" : ""}" data-st="${s[0]}">${s[1]}<span class="n">${P.filter(x => !x.fired && (s[0] === "all" || (s[0] === "mgmt" ? x.mgmt : x.cat === s[0]))).length}</span></button>`).join("")}</div>
+    const tabsHtml = `<div class="tabs">${STABS.map(s => `<button class="tab ${tab === s[0] ? "on" : ""}" data-st="${s[0]}">${s[1]}<span class="n">${P.filter(x => !x.fired && (s[0] === "all" || (s[0] === "mgmt" ? x.mgmt : x.cat === s[0]))).length}</span></button>`).join("")}${LS.data.salary ? `<button class="tab ${tab === "salary" ? "on" : ""}" data-st="salary">💼 Зарплата</button>` : ""}</div>`;
+    if (tab === "salary" && LS.data.salary) return salaryView(c, tabsHtml);
+    let list = tabsHtml + `
       <div class="chips"><button class="chip" data-sreload="1">🔄 Оновити</button></div>`;
     list += P.filter(x => (q || inTab(x)) && hit(x)).map(x => `<button class="row ${sel === x.id ? "sel" : ""}" data-ssel="${esc(x.id)}" style="${x.fired ? "opacity:.5" : ""}">
       <div class="t"><b>${esc(x.name)}</b><span class="r">${x.tg ? "📱" : "📵"}</span></div>
@@ -1653,7 +1655,12 @@ if (LIVE) {
             ${k.indiv ? `<h3>💵 Індивідуальні · цей місяць</h3><div>${k.indiv.n ? `${k.indiv.n} зан. · ${esc(k.indiv.hours)} · до оплати <b>${fmt(k.indiv.sum)}</b>` : `<span class="muted">Немає</span>`}</div>` : ""}`;
         }
       }
-      det += `<div class="muted small" style="margin-top:14px">💼 Заробітна плата з'явиться тут, коли буде готовий модуль зарплати.</div>`;
+      if (LS.data.salary) {  // 2.79.0: рядок працівника в останній відомості
+        const sl = k && k.salary;
+        det += `<h3>💼 Заробітна плата</h3>` + (!k ? `<div class="muted small">⏳</div>` : sl ? `<div>${esc(sl.label)} · <span class="badge ${salBadge(sl.status)}">${esc(sl.status)}</span>${sl.joint ? ` · спільна: ${esc(sl.joint)}` : ""}</div>
+          <div style="margin-top:4px">Сплачено за місяць ${fmt2(sl.cur)}${sl.prev ? ` · доплати ${fmt2(sl.prev)}` : ""} · ${esc(sl.rate)} → <b>до виплати ${fmt2(sl.total)}</b></div>
+          <div class="muted small">Станом на ${esc(sl.as_of)} · <a href="#" data-salgo="${esc(sl.label)}">Відкрити відомість</a></div>` : `<div class="muted small">У відомостях ще немає.</div>`);
+      } else det += `<div class="muted small" style="margin-top:14px">💼 Заробітна плата з'явиться тут, коли буде готовий модуль зарплати.</div>`;
     } else {
       const act = P.filter(y => !y.fired);
       det = `<div class="grid g3">
@@ -1667,7 +1674,100 @@ if (LIVE) {
     c.querySelectorAll("[data-sreload]").forEach(b => b.onclick = () => { LS.data = null; LS.cards = {}; render(); });
     c.querySelectorAll("[data-ssel]").forEach(b => b.onclick = () => go("groups", b.dataset.ssel));
     c.querySelectorAll("[data-grp]").forEach(a => a.onclick = e => { e.preventDefault(); st.tab.lm = "kids"; st.tab.lmGrp = a.dataset.grp; st.tab.lmProb = false; st.sel.members = null; go("members"); });
+    c.querySelectorAll("[data-salgo]").forEach(a => a.onclick = e => { e.preventDefault(); st.tab.staff = "salary"; LSAL.want = {label: a.dataset.salgo, kind: "real"}; LSAL.data = null; go("groups", "sal"); });
   };
+}
+
+/* ═══════════════════════════ LIVE: 💼 Заробітна плата (2.79.0, крок 2а — адміністратор) ═══════════════════════════
+   Відомість за місяць: «🔄 Сформувати» — з даних, які Сокіл Цифровий уже прочитав (знімок ≤ 30 хв, без навантаження
+   на Google), «⟳ Свіжі дані» — читає таблиці заново; «✅ Затвердити» (з протоколом), «💸 Виплачено», «✏️ Коригування». */
+const LSAL = {data: null, loading: false, want: null, open: null};
+const fmt2 = n => (Math.round((n || 0) * 100) / 100).toLocaleString("uk-UA", {minimumFractionDigits: Number.isInteger(Math.round((n || 0) * 100) / 100) ? 0 : 2, maximumFractionDigits: 2}).replace(/\u00a0|,(?=\d{3})/g, " ") + " грн";
+const salBadge = s => s === "Виплачено" ? "b-ok" : s === "Затверджено" ? "b-in" : s === "Чернетка" ? "b-wr" : "b-mute";
+async function salCall(body) {
+  if (LSAL.loading) return; LSAL.loading = true; if (st.sec === "groups") render();
+  const w = LSAL.want || {};
+  const r = await call("salary", {label: w.label || "", kind: w.kind || "real", ...body});
+  LSAL.loading = false;
+  if (r) { LSAL.data = r; LSAL.want = {label: r.view.label, kind: r.view.kind}; if (r.note) toast(r.note); }
+  else if (!LSAL.data) LSAL.data = {failed: true};
+  if (st.sec === "groups") render();
+}
+function salaryView(c, tabsHtml) {
+  const D = LSAL.data;
+  if (!D) { c.innerHTML = tabsHtml + `<div class="empty"><b>⏳</b>Завантажую відомості…</div>`; salCall({act: "get"}); bindSalTabs(c); return; }
+  if (D.failed) { c.innerHTML = tabsHtml + `<div class="empty"><b>⚠️</b>Не вдалося завантажити — <a href="#" id="salre">спробувати ще раз</a></div>`; bindSalTabs(c); const a = c.querySelector("#salre"); if (a) a.onclick = e => { e.preventDefault(); LSAL.data = null; render(); }; return; }
+  const V = D.view, busy = LSAL.loading;
+  let list = tabsHtml + `<div class="chips"><span class="muted small">Дані Сокіл Цифровий: ${esc(D.data_at || "—")}</span></div>`;
+  list += D.months.map(m => `<button class="row ${V.label === m.label && V.kind === m.kind ? "sel" : ""}" data-salm="${esc(m.label)}" data-salk="${m.kind}">
+      <div class="t"><b>${m.kind === "test" ? "🧪 " : "💼 "}${esc(m.label)}</b><span class="r">${m.total !== null ? fmt2(m.total) : ""}</span></div>
+      <div class="s">${m.status ? `<span class="badge ${salBadge(m.status)}">${esc(m.status)}</span> · станом на ${esc(m.as_of)}` : "ще не сформовано"}</div></button>`).join("");
+  const btn = (act, txt, cls, tip) => `<button class="btn ${cls || ""}" data-sact="${act}" ${busy ? "disabled" : ""} title="${esc(tip || "")}">${txt}</button>`;
+  let acts = "";
+  if (V.kind === "test") acts = btn("test", "🧪 Перерахувати тест (жовтень–листопад)", "", "Тестові відомості — тренерам не видно, у затверджений стан не потрапляють");
+  else {
+    if (V.can_draft) acts += btn("draft", "🔄 Сформувати", "p", "З даних, які Сокіл Цифровий уже прочитав (не старших 30 хв), — без навантаження на Google") + btn("fresh", "⟳ Свіжі дані й сформувати", "", "Спершу прочитати таблиці заново (якщо щойно внесли оплату)");
+    if (V.status === "Чернетка") acts += btn("approve", "✅ Затвердити", "ok", "Фіксує відомість і записує протокол") + btn("corr", "✏️ Коригування");
+    if (V.status === "Затверджено") acts += btn("paid", "💸 Виплачено", "ok");
+  }
+  let det = `<div class="dhead"><div style="font-size:30px">💼</div><div><div class="ttl">Заробітна плата · ${esc(V.label)}${V.kind === "test" ? " (тест)" : ""}</div><div class="yline"></div>
+    <div class="muted small" style="margin-top:4px">${V.status ? `<span class="badge ${salBadge(V.status)}">${esc(V.status)}</span> · станом на ${esc(V.as_of)}${V.data_at ? ` · дані таблиць ${esc(V.data_at)}` : ""}${V.who ? ` · сформував ${esc(V.who)}` : ""}` : "Ще не сформовано"}
+    ${V.approved_at ? `<br>✅ Затвердив ${esc(V.approved_by)} · ${esc(V.approved_at)}` : ""}${V.paid_at ? `<br>💸 «Виплачено» — ${esc(V.paid_by)} · ${esc(V.paid_at)}` : ""}</div></div></div>
+    <div class="actions" style="margin:10px 0;flex-wrap:wrap;display:flex;gap:6px">${acts}${busy ? `<span class="muted small">⏳ Рахую…</span>` : ""}</div>`;
+  if (V.stale) det += `<div class="card" style="border-left:4px solid var(--wr);margin-bottom:10px">⚠️ Після цієї чернетки затверджено іншу відомість — натисніть «🔄 Сформувати», щоб перерахувати.</div>`;
+  if (!V.rows.length) det += V.status ? `<div class="empty"><b>✨</b>Нарахувань немає</div>` : `<div class="empty"><b>💼</b>Відомість за ${esc(V.label.toLowerCase())} ще не сформовано.<br>«🔄 Сформувати» — порахувати «станом на зараз».</div>`;
+  else {
+    det += `<div style="overflow-x:auto"><table><tr><th>Тренер</th><th class="num">До виплати</th><th class="num">Сплачено за місяць</th><th class="num">Доплати</th><th class="num">Ставка</th><th class="num">Нараховано</th><th class="num">− Списання</th><th class="num">+ Повернення</th><th class="num">± Коригування</th></tr>
+      ${V.rows.map((r, i) => `<tr class="click" data-salrow="${i}"><td><b>${esc(r.name)}</b>${r.joint ? ` <span class="badge b-in">пара</span>` : ""}<div class="muted small">${esc(r.groups.join(", "))}${r.joint && r.who.length ? " · " + esc(r.who.join(", ")) : ""}</div></td>
+        <td class="num"><b>${fmt2(r.total)}</b></td><td class="num">${fmt2(r.cur)}</td><td class="num">${r.prev ? fmt2(r.prev) : "—"}</td><td class="num">${esc(r.rate)}</td><td class="num">${fmt2(r.accrued)}</td>
+        <td class="num">${r.writeoff ? `<span style="color:var(--er)">−${fmt2(r.writeoff)}</span>` : "—"}</td><td class="num">${r.returns ? `+${fmt2(r.returns)}` : "—"}</td>
+        <td class="num">${r.corr ? (r.corr > 0 ? "+" : "") + fmt2(r.corr) : "—"}</td></tr>
+        ${LSAL.open === i ? `<tr><td colspan="9">${salDetail(r)}</td></tr>` : ""}`).join("")}
+      <tr><td><b>Разом</b></td><td class="num"><b>${fmt2(V.total)}</b></td><td class="num">${fmt2(V.rows.reduce((a, r) => a + r.cur, 0))}</td><td class="num">${fmt2(V.rows.reduce((a, r) => a + r.prev, 0))}</td><td></td><td class="num">${fmt2(V.rows.reduce((a, r) => a + r.accrued, 0))}</td><td></td><td></td><td></td></tr></table></div>
+      <div class="muted small">Натисніть тренера — розшифровка: діти, групи, за який місяць, борги.</div>`;
+  }
+  if (V.warnings && V.warnings.length) det += `<div class="card" style="border-left:4px solid var(--wr);margin-top:12px"><b>⚠️ Зверніть увагу</b>${V.warnings.slice(0, 20).map(w => `<div class="small" style="margin-top:4px">• ${esc(w)}</div>`).join("")}</div>`;
+  det += `<p class="muted small" style="margin-top:12px">Відомість, розшифровка, борги й протокол — у таблиці «Сокіл · Зарплата · Дані»; ставки й коригування — у «Сокіл · Зарплата · Налаштування». Поки бачите лише ви (перевірка); тренерам і почесному президенту — згодом.</p>`;
+  split(c, list, det, !!st.sel.groups);
+  bindSalTabs(c);
+  c.querySelectorAll("[data-salm]").forEach(b => b.onclick = () => { LSAL.want = {label: b.dataset.salm, kind: b.dataset.salk}; LSAL.open = null; st.sel.groups = "sal"; salCall({act: "get"}); });
+  c.querySelectorAll("[data-salrow]").forEach(b => b.onclick = () => { LSAL.open = LSAL.open === +b.dataset.salrow ? null : +b.dataset.salrow; render(); });
+  c.querySelectorAll("[data-sact]").forEach(b => b.onclick = () => salAct(b.dataset.sact, V, D));
+}
+function bindSalTabs(c) {
+  c.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { st.tab.staff = b.dataset.st; st.sel.groups = null; render(); });
+}
+function salDetail(r) {
+  const byG = {};
+  r.lines.forEach(l => (byG[l.g || "без групи"] = byG[l.g || "без групи"] || []).push(l));
+  let h = Object.entries(byG).map(([g, ls]) => `<div style="margin:8px 0 4px"><b>👥 ${esc(g)}</b> <span class="muted small">· тренеру ${fmt2(ls.reduce((a, l) => a + l.to, 0))}</span></div>
+    <div style="overflow-x:auto"><table class="small"><tr><th>Дитина</th><th class="num">Тренеру</th><th class="num">Сплачено</th><th>За місяць</th><th class="num">Частка</th><th class="num">Ставка</th><th>Вид</th></tr>
+    ${ls.map(l => `<tr><td>${esc(l.name || l.cid)} <span class="muted">${esc(l.cid)}</span></td><td class="num">${fmt2(l.to)}</td><td class="num">${fmt2(l.sum)}</td><td>${esc(l.m)}${l.prev ? ` <span class="badge b-wr">доплата</span>` : ""}</td>
+      <td class="num">${l.share && l.share !== 1 ? Math.round(l.share * 100) + "%" : "—"}</td><td class="num">${l.rate ? l.rate + "%" : "—"}</td><td>${esc(l.kind)}</td></tr>`).join("")}</table></div>`).join("");
+  if (r.moves.length) h += `<div style="margin:10px 0 4px"><b>Борги</b></div>` + r.moves.map(m => `<div class="small">${m.kind === "writeoff" ? "− списання" : "+ повернення"} ${fmt2(m.sum)} · ${esc(m.child)} (${esc(m.g)}) за ${esc(m.m.toLowerCase())} · ${esc(m.reason)}${r.joint ? " · " + esc(m.coach) : ""}</div>`).join("");
+  if (r.notes.length) h += `<div style="margin:10px 0 4px"><b>Коригування</b></div>` + r.notes.map(n => `<div class="small">• ${esc(n)}</div>`).join("");
+  return h || `<div class="muted small">Немає рядків розшифровки.</div>`;
+}
+function salAct(act, V, D) {
+  if (act === "draft" || act === "fresh" || act === "test") return salCall({act, label: V.label});
+  if (act === "approve") return modal(`<h3>✅ Затвердити відомість за ${esc(V.label.toLowerCase())}?</h3>
+      <div>До виплати разом: <b>${fmt2(V.total)}</b> · тренерів: ${V.rows.length} · станом на ${esc(V.as_of)}</div>
+      <div class="muted small" style="margin-top:8px">Відомість зафіксується: оплати й коригування, що надійдуть після затвердження, підуть у наступну. Протокол (з чого порахована кожна сума) запишеться в аркуш «Протокол».</div>
+      <div class="actions"><button class="btn ok" id="ok">✅ Затвердити</button><button class="btn" id="no">Скасувати</button></div>`,
+    (m, close) => { m.querySelector("#no").onclick = close; m.querySelector("#ok").onclick = () => { close(); salCall({act: "approve", label: V.label}); }; });
+  if (act === "paid") return modal(`<h3>💸 Позначити «Виплачено» — ${esc(V.label.toLowerCase())}?</h3><div>Разом: <b>${fmt2(V.total)}</b>. У відомості й протоколі запишеться, хто і коли.</div>
+      <div class="actions"><button class="btn ok" id="ok">💸 Виплачено</button><button class="btn" id="no">Скасувати</button></div>`,
+    (m, close) => { m.querySelector("#no").onclick = close; m.querySelector("#ok").onclick = () => { close(); salCall({act: "paid", label: V.label}); }; });
+  if (act === "corr") return modal(`<h3>✏️ Коригування · ${esc(V.label)}</h3>
+      <div class="muted small">Рядок запишеться в аркуш «Коригування» (там його видно й можна скасувати — «Статус» = «Скасовано»), чернетку буде перераховано.</div>
+      <div style="margin-top:10px">Працівник<br><select id="cw" style="width:100%;padding:8px;border-radius:8px">${(D.people || []).map((p, i) => `<option value="${i}">${esc(p.name)}</option>`).join("")}</select></div>
+      <div style="margin-top:8px">Сума, грн (+ доплата / − утримання)<br><input id="ca" inputmode="decimal" placeholder="-500" style="width:100%;padding:8px;border-radius:8px"></div>
+      <div style="margin-top:8px">Причина<br><input id="cr" placeholder="Напр.: оренда за індивідуальні, листопад" style="width:100%;padding:8px;border-radius:8px"></div>
+      <div class="actions"><button class="btn p" id="ok">Записати</button><button class="btn" id="no">Скасувати</button></div>`,
+    (m, close) => { m.querySelector("#no").onclick = close; m.querySelector("#ok").onclick = () => {
+      const p = (D.people || [])[+m.querySelector("#cw").value] || {}, a = m.querySelector("#ca").value.trim(), r = m.querySelector("#cr").value.trim();
+      if (!p.name || !a || !r) return toast("Оберіть працівника, вкажіть суму й причину");
+      close(); salCall({act: "corr", label: V.label, name: p.name, phone: p.phone || "", amount: a, reason: r}); }; });
 }
 // 2.62.0: картка групи в «📋 Склад ГО» (коли обрано групу і не відкрито дитину)
 const LG = {cards: {}, pend: {}};
