@@ -1441,7 +1441,7 @@ function pickRange(p, done) {
 function finKpis(o, title) {
   return `<div class="grid g3">
     <div class="card kpi"><div class="l">Нараховано · ${esc(title)}</div><div class="v">${fmt(o.acc)}</div>${o.sg && o.sg[0] ? `<div class="d">з них разові ${fmt(o.sg[0])}</div>` : ""}</div>
-    <div class="card kpi"><div class="l">Сплачено за місяць</div><div class="v">${fmt(o.paid)}</div><div class="d">разом з оплатою наперед</div></div>
+    <div class="card kpi"><div class="l">Сплачено за місяць</div><div class="v">${fmt(o.paid)}</div><div class="d">у рахунок нарахованого за місяць</div></div>
     <div class="card kpi ${o.debt >= 0.01 ? "y" : ""}"><div class="l">Не сплачено за місяць</div><div class="v">${fmt(o.debt)}</div><div class="d">${upct(o) ? upct(o) + "% від нарахованого" : "усе нараховане сплачено"}</div>${fbar(o)}</div></div>`;
 }
 function finTodayCard(o) {
@@ -1451,9 +1451,26 @@ function finTodayCard(o) {
     ${o.prev !== undefined && o.prev !== null ? `<div><div class="muted small">з них попередніх місяців</div><div style="font-size:18px;font-weight:800">${fmt(o.prev)}</div></div>` : ""}
     ${o.left !== undefined ? `<div><div class="muted small">🚪 борг вибулих</div><div style="font-size:18px;font-weight:800">${fmt(o.left)}</div></div>` : ""}
     ${o.held !== undefined ? `<div><div class="muted small">⏸ борг призупинених</div><div style="font-size:18px;font-weight:800">${fmt(o.held)}</div></div>` : ""}
+    ${o.prepaid ? `<div><div class="muted small">💰 сплачено наперед</div><div style="font-size:18px;font-weight:800">${fmt(o.prepaid)}</div><div class="muted small">понад нараховане</div></div>` : ""}
     ${o.ahead ? `<div><div class="muted small">📅 нараховано наперед</div><div style="font-size:18px;font-weight:800">${fmt(o.ahead)}</div><div class="muted small">не входить у борг</div></div>` : ""}
     ${o.pending_first ? `<div><div class="muted small">⏳ перший внесок, до сплати</div><div style="font-size:18px;font-weight:800">${fmt(o.pending_first)}</div><div class="muted small">ще не борг</div></div>` : ""}
   </div></div>`;
+}
+// 2.82.0: нерозібрані надходження (аркуші «Неідентифіковані» / «Невірне_призначення_платежу» таблиці оплат)
+function finUnsorted(u) {
+  if (!u || !(u.n || u.marked)) return "";
+  const card = (t, v, k) => `<div class="card click" data-uns="${k}" style="border-left:4px solid var(--wr);border-radius:0 14px 14px 0;cursor:pointer"><div class="muted small">${t}</div><div style="font-size:18px;font-weight:800">${fmt(v[1])}</div><div class="muted small">${v[0]} ${v[0] === 1 ? "платіж" : "платежів"} · натисніть — список</div></div>`;
+  return `<h3 style="margin-top:16px">🔎 Нерозібрані надходження <span class="muted small" style="font-weight:600">— гроші на рахунку, ще ні за ким не обліковані</span></h3>
+    <div class="grid g2">${card("Неідентифіковані", u.unid, "u")}${card("Невірне призначення", u.wrong, "w")}</div>
+    ${u.marked ? `<div class="muted small" style="margin-top:4px">✔️ Ще ${u.marked} позначено «Вручну» — приберуться при наступному «Рознести виписку».</div>` : ""}`;
+}
+function finUnsortedModal(u, key) {
+  const rows = (u.items || []).filter(x => (x.sheet.toLowerCase().includes("невір")) === (key === "w"));
+  modal(`<h3>🔎 ${key === "w" ? "Невірне призначення" : "Неідентифіковані"}</h3>
+    <div class="muted small">Розібрати — у таблиці оплат: вписати ID або поставити позначку в колонці «Вручну» (при наступному «Рознести виписку» рядок прибереться).</div>
+    <div style="overflow-x:auto;margin-top:8px"><table><tr><th>Дата</th><th class="num">Сума</th><th>Від кого</th><th>Призначення</th><th>Коментар</th></tr>
+    ${rows.map(x => `<tr style="${x.mark ? "opacity:.55" : ""}"><td>${esc(x.date)}</td><td class="num"><b>${fmt(x.sum)}</b></td><td>${esc(x.who)}</td><td class="small">${esc(x.purpose)}</td><td class="small">${esc(x.note)}${x.mark ? `<br>✔️ позначено «${esc(x.mark)}»` : ""}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Немає</td></tr>`}</table></div>
+    <div class="actions"><button class="btn" id="no">Закрити</button></div>`, (m, close) => { m.querySelector("#no").onclick = close; });
 }
 function finGroupBlock(G, D, withHead) {
   const coach = D.coaches.find(c => c.groups.includes(G.g));
@@ -1461,7 +1478,7 @@ function finGroupBlock(G, D, withHead) {
   let h = withHead ? `<h2 style="margin-top:22px">👥 ${esc(G.g)} <span class="muted small" style="font-weight:600">· ${G.n} вих.${G.moved ? ` (з них ${G.moved} — переведення в місяці)` : ""}${G.sg.kids ? ` · разові: ${G.sg.kids} дит.` : ""}</span></h2>` : "";
   h += `<div class="card" style="padding:10px 14px">Нараховано <b>${fmt(G.acc)}</b> · сплачено <b>${fmt(G.paid)}</b> · не сплачено <b style="color:${G.debt >= 0.01 ? "var(--er)" : "inherit"}">${fmt(G.debt)}</b>${upct(G) ? ` (${upct(G)}%)` : ""}
     ${G.total !== null ? ` · загальний борг групи на сьогодні <b style="color:${G.total >= 0.01 ? "var(--er)" : "inherit"}">${fmt(G.total)}</b>` : ""}
-    ${G.left >= 0.01 ? ` · 🚪 вибулих ${fmt(G.left)}` : ""}${G.nheld ? ` · ⏸ призупинених ${G.nheld}${G.held >= 0.01 ? ", борг " + fmt(G.held) : ""}` : ""}
+    ${G.prepaid >= 0.01 ? ` · 💰 сплачено наперед ${fmt(G.prepaid)}` : ""}${G.left >= 0.01 ? ` · 🚪 вибулих ${fmt(G.left)}` : ""}${G.nheld ? ` · ⏸ призупинених ${G.nheld}${G.held >= 0.01 ? ", борг " + fmt(G.held) : ""}` : ""}
     ${G.changes ? `<br>📅 ${esc(D.cmp.split(" · ")[0])}: сплачено <b>${fmt(G.got)}</b> · не сплачено було ${fmt(G.was || 0)} → ${fmt(G.debt - G.sg.debt)}` : ""}
     ${fbar(G)}</div>`;
   if (G.kids.length) {
@@ -1532,7 +1549,7 @@ if (LIVE) {
         + C.groups.map(g => finGroupBlock(D.groups[g], D, true)).join("");
     } else {
       det = `<div class="dhead"><div style="font-size:30px">🏟</div><div><div class="ttl">Клуб · ${esc(D.month)}</div><div class="yline"></div></div></div>`
-        + finKpis(D.club, D.month) + finTodayCard(D.club)
+        + finKpis(D.club, D.month) + finTodayCard(D.club) + finUnsorted(D.club.unsorted)
         + (D.club.got !== undefined ? `<div class="card" style="margin-top:10px">📅 ${esc(D.cmp.split(" · ")[0])}: сплачено <b>${fmt(D.club.got)}</b> · не сплачено було ${fmt(D.club.was)} → ${fmt(D.club.debt - D.club.sg[2])}</div>` : "")
         + `<h2 style="margin-top:20px">Групи за старшими тренерами</h2><div style="overflow-x:auto"><table><tr><th>Група</th><th class="num">Нараховано</th><th class="num">Сплачено</th><th class="num">Не сплачено</th>${D.club.total !== null ? `<th class="num">Загальний борг</th>` : ""}${D.cmp ? `<th class="num">📅 Сплачено за період</th>` : ""}<th class="num" style="width:150px">Не сплачено, %</th></tr>
           ${D.coaches.map(C => `<tr class="click" data-fsel="c:${esc(C.key)}" style="background:var(--card2)"><td colspan="${4 + (D.club.total !== null ? 1 : 0) + (D.cmp ? 1 : 0) + 1}"><b>${C.kind === "coach" ? "👟 " : C.kind === "ceased" ? "🗄 " : "⚠️ "}${esc(C.name)}</b>${C.kind !== "ceased" && C.groups.length > 1 ? ` <span class="muted small">· разом: нараховано ${fmt(C.acc)} · сплачено ${fmt(C.paid)} · не сплачено ${fmt(C.debt)}</span>` : ""}</td></tr>
@@ -1555,6 +1572,7 @@ if (LIVE) {
     c.querySelectorAll("[data-freload]").forEach(b => b.onclick = () => { LF.data = null; LF.key = ""; render(); });
     c.querySelectorAll("[data-fsel]").forEach(b => b.onclick = () => go("finance", b.dataset.fsel));
     c.querySelectorAll("[data-kid]").forEach(b => b.onclick = () => go("members", "k:" + b.dataset.kid));
+    c.querySelectorAll("[data-uns]").forEach(b => b.onclick = () => finUnsortedModal(D.club.unsorted, b.dataset.uns));
   };
   function bindFinTop(c) { c.querySelectorAll("[data-ftab]").forEach(b => b.onclick = () => { st.tab.fin = b.dataset.ftab; render(); }); }
 }
