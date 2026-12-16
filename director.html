@@ -1792,11 +1792,21 @@ function salDetail(r) {
   // 2.79.3: дитина · сплачено · тренеру · вид; пара — одна одиниця (без часток і ставки — ставка вже у відомості)
   const byG = {};
   r.lines.forEach(l => (byG[l.g || "без групи"] = byG[l.g || "без групи"] || []).push(l));
+  // 2.82.4: списання — угорі, червоним блоком (по ньому найбільше запитань); повернення — зеленим
+  const wo = r.moves.filter(m => m.kind === "writeoff"), rt = r.moves.filter(m => m.kind !== "writeoff");
+  const mvRow = (m, sign) => `<tr><td>${esc(m.child)} <span class="muted">(${esc(m.g)}) · ${esc(m.m.toLowerCase())}</span></td><td>${esc(m.reason)}${m.pct ? " · " + fmt2(m.pct).replace(" грн", "") + " %" : ""}</td>
+    <td class="num">${m.orig ? fmt2(m.orig) + " → " : ""}<b>${sign}${fmt2(m.sum)}</b></td></tr>`;
+  const mvBox = (ms, sign, fg, bg, ttl, tip) => `<div style="border:1.5px solid var(${fg});background:var(${bg});border-radius:10px;padding:10px 12px;margin:6px 0 10px">
+    <div style="display:flex;justify-content:space-between;gap:8px;color:var(${fg})"><b>${ttl}</b><b style="font-size:16px">${sign}${fmt2(ms.reduce((a, m) => a + m.sum, 0))}</b></div>
+    <div style="overflow-x:auto"><table class="small" style="width:100%;min-width:420px;margin-top:6px"><tr><th>Дитина · за місяць</th><th>Причина</th><th class="num">Борг → тренеру</th></tr>${ms.map(m => mvRow(m, sign)).join("")}</table></div>
+    ${tip ? `<div class="muted small" style="margin-top:4px">${tip}</div>` : ""}</div>`;
+  let top = (wo.length ? mvBox(wo, "−", "--er", "--erb", "⚠️ Списання з тренера", "Сплатять до затвердження — рядок зникне; після — повернеться тренеру.") : "")
+    + (rt.length ? mvBox(rt, "+", "--ok", "--okb", "↩️ Повернення раніше списаного", "") : "");
   let h = Object.entries(byG).map(([g, ls]) => `<div style="margin:8px 0 4px"><b>👥 ${esc(g)}</b> <span class="muted small">· тренеру ${fmt2(ls.reduce((a, l) => a + l.to, 0))} · сплачено ${fmt2(ls.reduce((a, l) => a + l.sum, 0))}</span></div>
     <div style="overflow-x:auto"><table class="small" style="width:auto;min-width:420px"><tr><th>Дитина</th><th class="num">Тренеру</th><th class="num">Сплачено</th><th>Вид</th></tr>
     ${ls.map(l => `<tr><td>${esc(l.name || l.cid)} <span class="muted">${esc(l.cid)}</span></td><td class="num">${fmt2(l.to)}</td><td class="num">${fmt2(l.sum)}</td>
       <td>${esc(l.kind)}${l.prev ? ` <span class="badge b-wr">борг за ${esc(l.m.toLowerCase())}</span>` : ""}</td></tr>`).join("")}</table></div>`).join("");
-  if (r.moves.length) h += `<div style="margin:10px 0 4px"><b>Борги</b></div>` + r.moves.map(m => `<div class="small">${m.kind === "writeoff" ? "− списання" : "+ повернення"} <b>${fmt2(m.sum)}</b> · ${esc(m.child)} (${esc(m.g)}) за ${esc(m.m.toLowerCase())} · ${esc(m.reason)}</div>`).join("");
+  h = top + h;
   if (r.notes.length) h += `<div style="margin:10px 0 4px"><b>Коригування</b></div>` + r.notes.map(n => `<div class="small">• ${esc(n)}</div>`).join("");
   return h || `<div class="muted small">Немає рядків розшифровки.</div>`;
 }
