@@ -175,6 +175,8 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:now
 .viewer img{max-width:100%;max-height:100%;border-radius:8px;background:#fff}
 pre.out{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:12px;white-space:pre-wrap;font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace;margin:0}
 .yline{height:4px;background:var(--y);border-radius:2px;width:48px;margin:6px 0 0}
+.salm{display:none}
+.saltab th{white-space:normal;vertical-align:bottom;max-width:118px;line-height:1.25}.saltab th:first-child{max-width:none}.saltab td.num{white-space:nowrap}
 /* вузький екран (телефон) */
 @media (max-width:900px){
   .app{grid-template-columns:1fr;grid-template-rows:auto 1fr}
@@ -192,6 +194,7 @@ pre.out{background:var(--card2);border:1px solid var(--line);border-radius:10px;
   .g3,.g4{grid-template-columns:repeat(2,minmax(0,1fr))}
   .g2{grid-template-columns:1fr}
   .pane.detail{padding:14px}
+  .salm{display:block}
 }
 </style>
 </head>
@@ -1699,9 +1702,17 @@ function salaryView(c, tabsHtml) {
   if (D.failed) { c.innerHTML = tabsHtml + `<div class="empty"><b>⚠️</b>Не вдалося завантажити — <a href="#" id="salre">спробувати ще раз</a></div>`; bindSalTabs(c); const a = c.querySelector("#salre"); if (a) a.onclick = e => { e.preventDefault(); LSAL.data = null; render(); }; return; }
   const V = D.view, busy = LSAL.loading;
   let list = tabsHtml + `<div class="chips"><span class="muted small">Дані Сокіл Цифровий: ${esc(D.data_at || "—")}</span></div>`;
-  list += D.months.map(m => `<button class="row ${V.label === m.label && V.kind === m.kind ? "sel" : ""}" data-salm="${esc(m.label)}" data-salk="${m.kind}">
+  // 2.79.2: місяці — від нового до старого, по сезонах; минулі сезони згорнуті (натиснути — розгорнути)
+  const seasons = [...new Set(D.months.map(m => m.season))];
+  LSAL.seasonOpen = LSAL.seasonOpen || {};
+  list += seasons.map((sn, si) => {
+    const ms = D.months.filter(m => m.season === sn), open = LSAL.seasonOpen[sn] ?? (si === 0 || ms.some(m => m.label === V.label && m.kind === V.kind));
+    const tot = ms.filter(m => m.kind === "real").reduce((a, m) => a + (m.total || 0), 0);
+    return `<button class="row" data-salsn="${esc(sn)}" style="background:var(--card2)"><div class="t"><b>${open ? "▾" : "▸"} Сезон ${esc(sn)}</b><span class="r">${ms.length} міс.${tot ? " · " + fmt2(tot) : ""}</span></div></button>`
+      + (open ? ms.map(m => `<button class="row ${V.label === m.label && V.kind === m.kind ? "sel" : ""}" data-salm="${esc(m.label)}" data-salk="${m.kind}">
       <div class="t"><b>${m.kind === "test" ? "🧪 " : "💼 "}${esc(m.label)}</b><span class="r">${m.total !== null ? fmt2(m.total) : ""}</span></div>
-      <div class="s">${m.status ? `<span class="badge ${salBadge(m.status)}">${esc(m.status)}</span> · станом на ${esc(m.as_of)}` : "ще не сформовано"}</div></button>`).join("");
+      <div class="s">${m.status ? `<span class="badge ${salBadge(m.status)}">${esc(m.status)}</span> · станом на ${esc(m.as_of)}` : "ще не сформовано"}</div></button>`).join("") : "");
+  }).join("");
   const btn = (act, txt, cls, tip) => `<button class="btn ${cls || ""}" data-sact="${act}" ${busy ? "disabled" : ""} title="${esc(tip || "")}">${txt}</button>`;
   let acts = "";
   if (V.kind === "test") acts = btn("test", "🧪 Перерахувати тест (жовтень–листопад)", "", "Тестові відомості — тренерам не видно, у затверджений стан не потрапляють");
@@ -1717,13 +1728,23 @@ function salaryView(c, tabsHtml) {
   if (V.stale) det += `<div class="card" style="border-left:4px solid var(--wr);margin-bottom:10px">⚠️ Після цієї чернетки затверджено іншу відомість — натисніть «🔄 Сформувати», щоб перерахувати.</div>`;
   if (!V.rows.length) det += V.status ? `<div class="empty"><b>✨</b>Нарахувань немає</div>` : `<div class="empty"><b>💼</b>Відомість за ${esc(V.label.toLowerCase())} ще не сформовано.<br>«🔄 Сформувати» — порахувати «станом на зараз».</div>`;
   else {
-    det += `<div style="overflow-x:auto"><table><tr><th>Тренер</th><th class="num">До виплати</th><th class="num">Сплачено за місяць</th><th class="num">Доплати</th><th class="num">Ставка</th><th class="num">Нараховано</th><th class="num">− Списання</th><th class="num">+ Повернення</th><th class="num">± Коригування</th></tr>
+    // 2.79.2: спершу «До виплати», далі — «Як пораховано» зліва направо (макет погоджено користувачем 16.12.2026):
+    // сплачено за місяць з груп · сплачено борги попередніх періодів · ставка · нараховано · − списання · + повернення · ± коригування
+    const sum = f => V.rows.reduce((a, r) => a + f(r), 0);
+    const pay = `background:var(--wrb);color:var(--wr)`, bl = `border-left:2px solid var(--line)`;
+    const dash = v => v ? v : `<span class="muted">—</span>`;
+    det += `<div style="overflow-x:auto"><table class="saltab"><tr><th></th><th></th><th colspan="7" style="${bl};text-transform:none">Як пораховано</th></tr>
+      <tr><th>Тренер</th><th class="num" style="${pay}">До виплати</th><th class="num" style="${bl}">Сплачено за місяць з груп</th><th class="num">Сплачено борги попередніх періодів</th><th class="num">Ставка</th><th class="num">Нараховано</th><th class="num">−&nbsp;Списання</th><th class="num">+&nbsp;Повернення раніше списаного</th><th class="num">±&nbsp;Коригування</th></tr>
       ${V.rows.map((r, i) => `<tr class="click" data-salrow="${i}"><td><b>${esc(r.name)}</b>${r.joint ? ` <span class="badge b-in">пара</span>` : ""}<div class="muted small">${esc(r.groups.join(", "))}${r.joint && r.who.length ? " · " + esc(r.who.join(", ")) : ""}</div></td>
-        <td class="num"><b>${fmt2(r.total)}</b></td><td class="num">${fmt2(r.cur)}</td><td class="num">${r.prev ? fmt2(r.prev) : "—"}</td><td class="num">${esc(r.rate)}</td><td class="num">${fmt2(r.accrued)}</td>
-        <td class="num">${r.writeoff ? `<span style="color:var(--er)">−${fmt2(r.writeoff)}</span>` : "—"}</td><td class="num">${r.returns ? `+${fmt2(r.returns)}` : "—"}</td>
-        <td class="num">${r.corr ? (r.corr > 0 ? "+" : "") + fmt2(r.corr) : "—"}</td></tr>
+        <td class="num" style="${pay}"><b>${fmt2(r.total)}</b></td><td class="num" style="${bl}">${fmt2(r.cur)}</td><td class="num">${dash(r.prev && fmt2(r.prev))}</td>
+        <td class="num">${esc(r.rate)}</td><td class="num">${fmt2(r.accrued)}</td>
+        <td class="num">${dash(r.writeoff && `<span style="color:var(--er)">−${fmt2(r.writeoff)}</span>`)}</td><td class="num">${dash(r.returns && "+" + fmt2(r.returns))}</td>
+        <td class="num">${dash(r.corr && (r.corr > 0 ? "+" : "") + fmt2(r.corr))}</td></tr>
         ${LSAL.open === i ? `<tr><td colspan="9">${salDetail(r)}</td></tr>` : ""}`).join("")}
-      <tr><td><b>Разом</b></td><td class="num"><b>${fmt2(V.total)}</b></td><td class="num">${fmt2(V.rows.reduce((a, r) => a + r.cur, 0))}</td><td class="num">${fmt2(V.rows.reduce((a, r) => a + r.prev, 0))}</td><td></td><td class="num">${fmt2(V.rows.reduce((a, r) => a + r.accrued, 0))}</td><td></td><td></td><td></td></tr></table></div>
+      <tr><td><b>Разом</b></td><td class="num" style="${pay}"><b>${fmt2(V.total)}</b></td><td class="num" style="${bl}"><b>${fmt2(sum(r => r.cur))}</b></td><td class="num"><b>${dash(sum(r => r.prev) && fmt2(sum(r => r.prev)))}</b></td><td></td>
+        <td class="num"><b>${fmt2(sum(r => r.accrued))}</b></td><td class="num">${dash(sum(r => r.writeoff) && `<b style="color:var(--er)">−${fmt2(sum(r => r.writeoff))}</b>`)}</td>
+        <td class="num">${dash(sum(r => r.returns) && "<b>+" + fmt2(sum(r => r.returns)) + "</b>")}</td><td class="num">${dash(sum(r => r.corr) && "<b>" + fmt2(sum(r => r.corr)) + "</b>")}</td></tr></table></div>
+      <div class="muted small">Нараховано = ставка × (сплачено за місяць + сплачено борги попередніх періодів); до виплати = нараховано − списання + повернення ± коригування. Погашений списаний борг іде і в «сплачено борги», і в «повернення» — тренер отримує, як якби боргу не було.</div>
       <div class="muted small">Натисніть тренера — розшифровка: діти, групи, за який місяць, борги.</div>`;
   }
   if (V.warnings && V.warnings.length) det += `<div class="card" style="border-left:4px solid var(--wr);margin-top:12px"><b>⚠️ Зверніть увагу</b>${V.warnings.slice(0, 20).map(w => `<div class="small" style="margin-top:4px">• ${esc(w)}</div>`).join("")}</div>`;
@@ -1731,6 +1752,8 @@ function salaryView(c, tabsHtml) {
   split(c, list, det, !!st.sel.groups);
   bindSalTabs(c);
   c.querySelectorAll("[data-salm]").forEach(b => b.onclick = () => { LSAL.want = {label: b.dataset.salm, kind: b.dataset.salk}; LSAL.open = null; st.sel.groups = "sal"; salCall({act: "get"}); });
+  c.querySelectorAll("[data-salsn]").forEach(b => b.onclick = () => { const sn = b.dataset.salsn, ms = D.months.filter(m => m.season === sn);
+    const cur = LSAL.seasonOpen[sn] ?? (seasons[0] === sn || ms.some(m => m.label === V.label && m.kind === V.kind)); LSAL.seasonOpen[sn] = !cur; render(); });
   c.querySelectorAll("[data-salrow]").forEach(b => b.onclick = () => { LSAL.open = LSAL.open === +b.dataset.salrow ? null : +b.dataset.salrow; render(); });
   c.querySelectorAll("[data-sact]").forEach(b => b.onclick = () => salAct(b.dataset.sact, V, D));
 }
