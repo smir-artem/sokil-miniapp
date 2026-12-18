@@ -1400,6 +1400,7 @@ function finParams() { return st.fin || (st.fin = {idx: -1, asof: "", cmp: ""});
 async function lfLoad() {
   const p = finParams(), key = JSON.stringify(p); if (LF.loading) return; LF.loading = true; LF.key = key;
   const r = await call("fin", p); LF.loading = false;
+  if (r && r.svc) st.svcOk = true;  // 2.83.0: вкладка «🏟 Послуги комплексу» — лише адміністратору
   if (r && LF.key === key) { LF.data = r; if (p.idx < 0) p.idx = r.idx; LF.key = JSON.stringify(p); }
   else if (!r) LF.data = LF.data || {failed: true};
   if (st.sec === "finance") render();
@@ -1502,7 +1503,8 @@ if (LIVE) {
     if (L.denied) { c.innerHTML = `<div class="empty"><b>🔒</b>${esc(L.denied)}</div>`; return; }
     const p = finParams(), tab = st.tab.fin || "dues";
     const head = `<div class="toolbar">
-      <div class="seg"><button class="${tab === "dues" ? "on" : ""}" data-ftab="dues">💳 Внески</button><button class="${tab === "ind" ? "on" : ""}" data-ftab="ind">💵 Індивідуальні</button></div>`;
+      <div class="seg"><button class="${tab === "dues" ? "on" : ""}" data-ftab="dues">💳 Внески</button><button class="${tab === "ind" ? "on" : ""}" data-ftab="ind">💵 Індивідуальні</button>${st.svcOk ? `<button class="${tab === "svc" ? "on" : ""}" data-ftab="svc">🏟 Послуги комплексу</button>` : ""}</div>`;
+    if (tab === "svc" && st.svcOk) return svcView(c, head, bindFinTop);
     if (tab === "ind") {
       const back = st.finIndBack || 0;
       if (!LF.ind || LF.indKey !== String(back)) { c.innerHTML = head + `</div><div class="empty"><b>⏳</b>Завантажую індивідуальні…</div>`; lfInd(back); bindFinTop(c); return; }
@@ -1575,6 +1577,67 @@ if (LIVE) {
     c.querySelectorAll("[data-uns]").forEach(b => b.onclick = () => finUnsortedModal(D.club.unsorted, b.dataset.uns));
   };
   function bindFinTop(c) { c.querySelectorAll("[data-ftab]").forEach(b => b.onclick = () => { st.tab.fin = b.dataset.ftab; render(); }); }
+}
+
+/* ═══════════════════════════ LIVE: 🏟 Послуги комплексу (2.83.0) ═══════════════════════════
+   Нарахування замовникам послуг спорткомплексу з календаря й оплати з «Дохід». Ті самі цифри, що в Telegram «🏟 Послуги комплексу». */
+const LSV = {data: null, loading: false, key: ""};
+async function svcLoad(body) {
+  if (LSV.loading) return; LSV.loading = true;
+  const r = await call("svc", body || {i: st.svcSel, ym: st.svcYm || ""}); LSV.loading = false;
+  if (r) { LSV.data = r; LSV.key = JSON.stringify([st.svcSel, st.svcYm || ""]); if (r.note) toast(r.note); }
+  else LSV.data = LSV.data || {failed: true, rows: []};
+  if (st.sec === "finance") render();
+}
+function svcView(c, head, bindTop) {
+  const key = JSON.stringify([st.svcSel, st.svcYm || ""]);
+  if (!LSV.data || (LSV.key !== key && !LSV.data.failed)) { c.innerHTML = head + `</div><div class="empty"><b>⏳</b>Рахую послуги комплексу…</div>`; svcLoad(); bindTop(c); return; }
+  const D = LSV.data;
+  if (D.failed) { c.innerHTML = head + `<button class="chip" data-svre="1">🔄 Ще раз</button></div><div class="empty"><b>⚠️</b>Не вдалося завантажити — спробуйте ще раз</div>`; bindTop(c); c.querySelector("[data-svre]").onclick = () => { LSV.data = null; render(); }; return; }
+  const top = head + `<button class="chip" data-svref="1" title="Перечитати календар і записати нараховане в «Послуги_нарахування»">🔄 Оновити з календаря</button></div>
+    ${!D.cal_ok ? `<div class="card" style="border-left:4px solid var(--wr);margin-bottom:10px">⚠️ Календар зараз недоступний — показано лише записане в таблиці.</div>` : ""}
+    ${!D.pay_sheet ? `<div class="card" style="border-left:4px solid var(--wr);margin-bottom:10px">⚠️ Немає вітрини «Оплати_послуг_бот» у «Сокіл · Дані бота» — оплати не враховано.</div>` : ""}`;
+  const dv = r => r.debt >= 0 ? (r.debt >= 0.5 ? `<b class="debtv">до сплати ${fmt(r.debt)}</b>` : "✅ сплачено") : `💰 наперед ${fmt(-r.debt)}`;
+  let list = `<button class="row ${st.svcSel === undefined || st.svcSel === null ? "sel" : ""}" data-svsel=""><div class="t"><b>🏟 Усі замовники</b></div><div class="s">до сплати ${fmt(D.debt)}</div></button>`;
+  D.rows.forEach(r => { list += `<button class="row ${st.svcSel === r.i ? "sel" : ""} ${r.debt >= 0.5 ? "debt" : ""}" data-svsel="${r.i}"><div class="t"><b>${esc(r.name)}</b>${r.done ? `<span class="r muted small">завершено</span>` : ""}</div><div class="s">${dv(r)}</div></button>`; });
+  let det;
+  const K = D.card;
+  if (K && st.svcSel === K.i) {
+    const mi = K.months.findIndex(m => m.ym === K.ym);
+    det = `<div class="dhead"><div style="font-size:30px">🏟</div><div><div class="ttl">${esc(K.name)}${K.done ? " · завершено" : ""}</div><div class="yline"></div></div></div>
+      <div class="grid g3"><div class="card kpi"><div class="l">Нараховано</div><div class="v">${fmt(K.acc)}</div></div>
+      <div class="card kpi"><div class="l">Сплачено</div><div class="v">${fmt(K.paid)}</div></div>
+      <div class="card kpi ${K.debt >= 0.5 ? "y" : ""}"><div class="l">${K.debt >= 0 ? "До сплати" : "Сплачено наперед"}</div><div class="v">${fmt(Math.abs(K.debt))}</div></div></div>
+      <div class="toolbar" style="margin-top:12px">${mi + 1 < K.months.length ? `<button class="chip" data-svym="${K.months[mi + 1].ym}">◀ ${esc(K.months[mi + 1].n.split(" ")[0])}</button>` : ""}
+        <b style="padding:0 8px">${esc((K.month || "").replace(/^./, x => x.toUpperCase()))} · ${fmt(K.m_sum)}</b>
+        ${mi > 0 ? `<button class="chip" data-svym="${K.months[mi - 1].ym}">${esc(K.months[mi - 1].n.split(" ")[0])} ▶</button>` : ""}
+        <button class="chip" data-svx="${K.i}">📄 Виписка (Excel) → Telegram</button></div>
+      ${K.days.length ? `<div style="overflow-x:auto"><table><tr><th style="width:70px">Дата</th><th>Послуги</th><th class="num">Сума</th><th class="num">Сплачено</th></tr>
+        ${K.days.map(d => `<tr><td><b>${esc(d.d)}</b>${d.cx ? `<div class="muted small">відміна дня</div>` : ""}${d.st === "закріплено" ? `<div class="muted small">🔒</div>` : ""}</td>
+          <td>${d.items.map(x => `<div>${esc(x[0])} <span class="muted">— ${fmt(x[1])}</span></div>`).join("")}${d.rooms ? `<div class="muted small">${esc(d.rooms)}</div>` : ""}</td>
+          <td class="num"><b>${fmt(d.sum)}</b></td><td class="num">${d.paid >= d.sum ? "✅" : d.paid ? fmt(d.paid) : "—"}</td></tr>`).join("")}</table></div>` : `<div class="empty"><b>✨</b>Нарахувань за цей місяць немає</div>`}
+      <h3 style="margin-top:16px">Оплати</h3>
+      ${K.pays.length ? `<div style="overflow-x:auto"><table><tr><th>Дата</th><th class="num">Сума</th><th>Коментар</th><th>Рознесено</th></tr>
+        ${K.pays.map(p => `<tr><td>${esc(p.d)}</td><td class="num">${fmt(p.sum)}</td><td>${esc(p.c || p.cat)}</td><td class="small">${esc(p.to)}${p.left ? ` · наперед ${fmt(p.left)}` : ""}</td></tr>`).join("")}</table></div>` : `<div class="muted small">Оплат ще немає.</div>`}
+      <p class="muted small">🔒 — закріплений (звірений) день: перерахунок з календаря його не змінює. Поправити день — у «Послуги_нарахування» («Сума», статус «закріплено»).</p>`;
+  } else {
+    det = `<div class="dhead"><div style="font-size:30px">🏟</div><div><div class="ttl">Послуги комплексу</div><div class="yline"></div><div class="muted small" style="margin-top:4px">станом на ${esc(D.as_of)}</div></div></div>
+      <div class="grid g3"><div class="card kpi"><div class="l">Нараховано</div><div class="v">${fmt(D.acc)}</div></div>
+      <div class="card kpi"><div class="l">Сплачено</div><div class="v">${fmt(D.paid)}</div></div>
+      <div class="card kpi ${D.debt >= 0.5 ? "y" : ""}"><div class="l">До сплати</div><div class="v">${fmt(D.debt)}</div></div></div>
+      ${D.rows.length ? `<div style="overflow-x:auto;margin-top:12px"><table><tr><th>Замовник</th><th class="num">До сплати</th><th class="num">Нараховано</th><th class="num">Сплачено</th><th class="num">Остання оплата</th></tr>
+        ${D.rows.map(r => `<tr class="click" data-svsel="${r.i}"><td><b>${esc(r.name)}</b>${r.done ? ` <span class="muted small">завершено</span>` : ""}</td><td class="num">${r.debt >= 0.5 ? `<b style="color:var(--er)">${fmt(r.debt)}</b>` : r.debt < 0 ? "наперед " + fmt(-r.debt) : "—"}</td><td class="num">${fmt(r.acc)}</td><td class="num">${fmt(r.paid)}</td><td class="num">${esc(r.last || "—")}</td></tr>`).join("")}</table></div>` : `<div class="empty"><b>✨</b>Нарахувань ще немає</div>`}
+      ${D.unknown && D.unknown.length ? `<h3 style="margin-top:16px">❓ Оплати, не впізнані за замовником</h3><div class="muted small">Категорія «Оренда» без назви замовника й без дати разової послуги в коментарі. Допишіть замовника в коментар у «Дохід» або ключове слово в «Замовники».</div>
+        <table>${D.unknown.map(p => `<tr><td>${esc(p.d)}</td><td class="num">${fmt(p.sum)}</td><td>${esc(p.cat)} · ${esc(p.c)}</td></tr>`).join("")}</table>` : ""}
+      <p class="muted small">Нараховане — з календаря «Зайнятість» за умовами в «Умови замовників» (немає умов — за «Прайсом»); оплати — з «Дохід». Натисніть замовника — дні по місяцях і виписка.</p>`;
+  }
+  split(c, list, top + det, st.svcSel !== undefined && st.svcSel !== null);
+  bindTop(c);
+  c.querySelectorAll("#mback,#dclose").forEach(mb => mb.onclick = () => { st.svcSel = null; st.svcYm = ""; render(); });
+  c.querySelectorAll("[data-svsel]").forEach(b => b.onclick = () => { const v = b.dataset.svsel; st.svcSel = v === "" ? null : +v; st.svcYm = ""; render(); });
+  c.querySelectorAll("[data-svym]").forEach(b => b.onclick = () => { st.svcYm = b.dataset.svym; render(); });
+  c.querySelectorAll("[data-svx]").forEach(b => b.onclick = () => svcLoad({act: "xlsx", i: +b.dataset.svx, ym: st.svcYm || ""}));
+  c.querySelectorAll("[data-svref]").forEach(b => b.onclick = () => { b.disabled = true; b.textContent = "⏳ Перераховую…"; svcLoad({act: "refresh", i: st.svcSel, ym: st.svcYm || ""}); });
 }
 
 /* ═══════════════════════════ LIVE: 🏠 Головна (2.61.0) ═══════════════════════════ */
