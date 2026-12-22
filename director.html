@@ -1616,13 +1616,16 @@ async function svcLoad(body) {
 }
 function svcPayForm(K) {  /* 2.89.0: ➕ Оплата — готівка / на рахунок, дата, сума, за який день */
   const P = st.svcPay;
-  return `<div class="card" id="svPayForm" style="margin:12px 0"><b>➕ Оплата · ${esc(K.name)}</b>
+  /* 2.92.0: P.row — ✏️ платіж (зберегти зміни / 🗑 скасувати); P.fixed — оплата за конкретний день (день не обирається) */
+  const dayField = P.fixed ? `<label>За день<input type="hidden" name="day" value="${esc(P.day)}"><div style="padding:6px 0"><b>${esc(P.fixed)}</b></div></label>`
+    : `<label>За день<select name="day"><option value="">⏳ Найстаріший борг</option>${K.open.concat(P.day && !K.open.some(o => o.k === P.day) ? [{k: P.day, t: P.day.split("-").reverse().slice(0, 2).join(".")}] : []).map(o => `<option value="${o.k}" ${P.day === o.k ? "selected" : ""}>${esc(o.t)}</option>`).join("")}</select></label>`;
+  return `<div class="card" id="svPayForm" style="margin:12px 0"><b>${P.row ? "✏️ Платіж" : P.fixed ? "➕ Оплата за день" : "➕ Оплата за кілька днів"} · ${esc(K.name)}</b>
     <div class="toolbar" style="margin:8px 0"><button class="chip ${P.how === "cash" ? "on" : ""}" data-svhow="cash">💵 Готівка</button><button class="chip ${P.how === "bank" ? "on" : ""}" data-svhow="bank">🏦 На рахунок</button></div>
     <div class="grid g3"><label>Дата надходження<input type="date" name="date" value="${esc(P.date)}"></label>
       <label>Сума, грн<input name="sum" inputmode="numeric" value="${esc(P.sum)}" placeholder="4500"></label>
-      <label>За день<select name="day"><option value="">⏳ Найстаріший борг</option>${K.open.map(o => `<option value="${o.k}" ${P.day === o.k ? "selected" : ""}>${esc(o.t)}</option>`).join("")}</select></label></div>
+      ${dayField}</div>
     <label style="display:block;margin-top:8px">Коментар<input name="comment" value="${esc(P.comment)}" placeholder="необов'язково" style="width:100%"></label>
-    <div class="toolbar" style="margin-top:8px"><button class="chip on" data-svsave="1">✅ Зберегти</button><button class="chip" data-svcancel="1">Скасувати</button></div></div>`;
+    <div class="toolbar" style="margin-top:8px"><button class="chip on" data-svsave="1">✅ ${P.row ? "Зберегти зміни" : "Зберегти"}</button>${P.row ? `<button class="chip" data-svdel="1">🗑 Скасувати платіж</button>` : ""}<button class="chip" data-svcancel="1">Закрити</button></div></div>`;
 }
 function svcView(c, head, bindTop) {
   if (!st.svcOpen) st.svcOpen = new Set();
@@ -1648,19 +1651,22 @@ function svcView(c, head, bindTop) {
         <b style="padding:0 8px">${esc((K.month || "").replace(/^./, x => x.toUpperCase()))} · ${fmt(K.m_sum)}</b>
         ${mi > 0 ? `<button class="chip" data-svym="${K.months[mi - 1].ym}">${esc(K.months[mi - 1].n.split(" ")[0])} ▶</button>` : ""}
         <button class="chip" data-svx="${K.i}">📄 Виписка (Excel) → Telegram</button>
-        <button class="chip" data-svpay="1">➕ Оплата</button></div>
-      ${st.svcPay ? svcPayForm(K) : ""}
+        <button class="chip" data-svpay="1">➕ Оплата за кілька днів</button></div>
+      ${st.svcPay && st.svcPay.at === "top" ? svcPayForm(K) : ""}
       ${K.days.length ? `<div style="overflow-x:auto"><table><tr><th style="width:70px">Дата</th><th>Подія</th><th class="num">Сума</th><th class="num">Сплачено</th><th style="width:24px"></th></tr>
         ${K.days.map(d => { const op = st.svcOpen.has(K.ym + ":" + d.n); return `<tr class="click" data-svday="${d.n}"><td><b>${esc(d.d)}</b></td>
           <td>${esc(d.t)}${d.cx ? ` <span class="muted small">відміна дня</span>` : ""}</td>
           <td class="num"><b>${fmt(d.sum)}</b></td><td class="num">${d.paid >= d.sum ? "✅" : d.paid ? fmt(d.paid) : "—"}</td><td>${op ? "▴" : "▾"}</td></tr>
           ${op ? `<tr><td></td><td colspan="4">${d.items.map(x => `<div>${esc(x[0])} <span class="muted">— ${fmt(x[1])}</span></div>`).join("")}
             ${d.rooms ? `<div class="muted small">${esc(d.rooms)}</div>` : ""}
-            <div class="muted small" style="margin-top:4px">${d.pays.length ? d.pays.map(p => `Оплата ${esc(p.d)} ${p.how} — ${fmt(p.v)}`).join(" · ") : "Оплат за цей день немає"}${d.sum - d.paid > 0 ? ` · <b>лишилось ${fmt(d.sum - d.paid)}</b>` : ""}</div></td></tr>` : ""}`; }).join("")}</table></div>` : `<div class="empty"><b>✨</b>Нарахувань за цей місяць немає</div>`}
+            <div class="small" style="margin-top:6px">${d.pays.length ? d.pays.map(p => `<div>Оплата ${esc(p.d)} ${p.how} — ${fmt(p.v)} ${p.ed ? `<button class="chip" data-svedit="${p.ed.row}" data-at="day:${d.n}">✏️</button>` : `<span class="muted">(з «Дохід»)</span>`}</div>`).join("") : `<span class="muted">Оплат за цей день немає</span>`}${d.sum - d.paid > 0 ? `<div><b>Лишилось ${fmt(d.sum - d.paid)}</b></div>` : ""}</div>
+            <div style="margin-top:6px"><button class="chip" data-svpayday="${d.n}">➕ Оплата за цей день</button></div>
+            ${st.svcPay && st.svcPay.at === "day:" + d.n ? svcPayForm(K) : ""}</td></tr>` : ""}`; }).join("")}</table></div>` : `<div class="empty"><b>✨</b>Нарахувань за цей місяць немає</div>`}
       <h3 style="margin-top:16px">Оплати за ${esc((K.month || "").split(" ")[0])}</h3>
-      ${K.pays.length ? `<div style="overflow-x:auto"><table><tr><th>Надійшло</th><th class="num">За цей місяць</th><th>Як</th><th>Коментар</th><th>За дні</th></tr>
-        ${K.pays.map(p => `<tr><td>${esc(p.d)}</td><td class="num">${fmt(p.sum)}${p.total !== p.sum ? `<div class="muted small">з ${fmt(p.total)}</div>` : ""}</td><td>${p.how || ""}</td><td>${esc(p.c || p.cat)}</td><td class="small">${esc(p.to)}${p.left ? ` · наперед ${fmt(p.left)}` : ""}</td></tr>`).join("")}</table></div>` : `<div class="muted small">Оплат за цей місяць немає.</div>`}
-      <p class="muted small">Натисніть день — послуги, приміщення й оплати. «➕ Оплата» — внести готівку чи надходження на рахунок (аркуш «Оплати_послуг_вручну»).</p>`;
+      ${st.svcPay && st.svcPay.at === "pays" ? svcPayForm(K) : ""}
+      ${K.pays.length ? `<div style="overflow-x:auto"><table><tr><th>Надійшло</th><th class="num">За цей місяць</th><th>Як</th><th>Коментар</th><th>За дні</th><th></th></tr>
+        ${K.pays.map(p => `<tr><td>${esc(p.d)}</td><td class="num">${fmt(p.sum)}${p.total !== p.sum ? `<div class="muted small">з ${fmt(p.total)}</div>` : ""}</td><td>${p.how || ""}</td><td>${esc(p.c || p.cat)}</td><td class="small">${esc(p.to)}${p.left ? ` · наперед ${fmt(p.left)}` : ""}</td><td>${p.ed ? `<button class="chip" data-svedit="${p.ed.row}" data-at="pays">✏️</button>` : `<span class="muted small">з «Дохід»</span>`}</td></tr>`).join("")}</table></div>` : `<div class="muted small">Оплат за цей місяць немає.</div>`}
+      <p class="muted small">Натисніть день — послуги, приміщення й оплати. «➕ Оплата за цей день» — у розгорнутому дні; «➕ Оплата за кілька днів» — на найстаріші борги. ✏️ — змінити чи скасувати платіж (оплати з «Дохід» правляться там).</p>`;
   } else {
     det = `<div class="dhead"><div style="font-size:30px">🏟</div><div><div class="ttl">Послуги комплексу</div><div class="yline"></div><div class="muted small" style="margin-top:4px">станом на ${esc(D.as_of)}</div></div></div>
       <div class="grid g3"><div class="card kpi"><div class="l">Нараховано</div><div class="v">${fmt(D.acc)}</div></div>
@@ -1679,7 +1685,12 @@ function svcView(c, head, bindTop) {
   c.querySelectorAll("[data-svym]").forEach(b => b.onclick = () => { st.svcYm = b.dataset.svym; render(); });
   c.querySelectorAll("[data-svx]").forEach(b => b.onclick = () => svcLoad({act: "xlsx", i: +b.dataset.svx, ym: st.svcYm || ""}));
   c.querySelectorAll("[data-svday]").forEach(b => b.onclick = () => { const k = (K ? K.ym : "") + ":" + b.dataset.svday; st.svcOpen.has(k) ? st.svcOpen.delete(k) : st.svcOpen.add(k); render(); });
-  c.querySelectorAll("[data-svpay]").forEach(b => b.onclick = () => { st.svcPay = st.svcPay ? null : {how: "cash", date: K.today, sum: "", day: "", comment: ""}; render(); });
+  c.querySelectorAll("[data-svpay]").forEach(b => b.onclick = () => { st.svcPay = st.svcPay && st.svcPay.at === "top" ? null : {at: "top", how: "cash", date: K.today, sum: "", day: "", comment: ""}; render(); });
+  c.querySelectorAll("[data-svpayday]").forEach(b => b.onclick = ev => { ev.stopPropagation(); const d = K.days.find(x => x.n === +b.dataset.svpayday); if (!d) return;
+    st.svcPay = {at: "day:" + d.n, how: "cash", date: K.today, sum: String(Math.max(d.sum - d.paid, 0) || ""), day: d.k, fixed: d.d + " — " + d.t, comment: ""}; render(); });
+  c.querySelectorAll("[data-svedit]").forEach(b => b.onclick = ev => { ev.stopPropagation(); const row = +b.dataset.svedit;
+    const ed = K.days.flatMap(d => d.pays).concat(K.pays).map(p => p.ed).find(e => e && e.row === row); if (!ed) return;
+    st.svcPay = {at: b.dataset.at, row, how: ed.how, date: ed.date, sum: String(ed.sum), day: ed.day, comment: ed.comment}; render(); });
   const pf = c.querySelector("#svPayForm");
   if (pf) {
     const keep = () => { st.svcPay.date = pf.querySelector("[name=date]").value; st.svcPay.sum = pf.querySelector("[name=sum]").value; st.svcPay.day = pf.querySelector("[name=day]").value; st.svcPay.comment = pf.querySelector("[name=comment]").value; };
@@ -1690,9 +1701,17 @@ function svcView(c, head, bindTop) {
       if (!(+String(P.sum).replace(/[^\d.,]/g, "").replace(",", ".") > 0)) { toast("Вкажіть суму"); return; }
       if (!P.date) { toast("Вкажіть дату надходження"); return; }
       st.svcPay = null;
-      await svcLoad({act: "pay", i: K.i, ym: st.svcYm || "", how: P.how, date: P.date, sum: P.sum, day: P.day, comment: P.comment});
+      await svcLoad({act: P.row ? "pay_edit" : "pay", row: P.row || 0, i: K.i, ym: st.svcYm || "", how: P.how, date: P.date, sum: P.sum, day: P.day, comment: P.comment});
       if (LSV.data && LSV.data.card) st.svcSel = LSV.data.card.i;
     };
+    const del = pf.querySelector("[data-svdel]");
+    if (del) del.onclick = async () => {
+      if (!confirm("Скасувати цей платіж? Рядок лишиться в «Оплати_послуг_вручну» зі статусом «скасовано».")) return;
+      const row = st.svcPay.row; st.svcPay = null;
+      await svcLoad({act: "pay_cancel", row, i: K.i, ym: st.svcYm || ""});
+      if (LSV.data && LSV.data.card) st.svcSel = LSV.data.card.i;
+    };
+    pf.addEventListener("click", ev => ev.stopPropagation());
   }
   c.querySelectorAll("[data-svref]").forEach(b => b.onclick = () => { b.disabled = true; b.textContent = "⏳ Перераховую…"; svcLoad({act: "refresh", i: st.svcSel, ym: st.svcYm || ""}); });
 }
