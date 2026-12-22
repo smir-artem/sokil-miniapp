@@ -1627,6 +1627,17 @@ function svcPayForm(K) {  /* 2.89.0: ➕ Оплата — готівка / на 
     <label style="display:block;margin-top:8px">Коментар<input name="comment" value="${esc(P.comment)}" placeholder="необов'язково" style="width:100%"></label>
     <div class="toolbar" style="margin-top:8px"><button class="chip on" data-svsave="1">✅ ${P.row ? "Зберегти зміни" : "Зберегти"}</button>${P.row ? `<button class="chip" data-svdel="1">🗑 Скасувати платіж</button>` : ""}<button class="chip" data-svcancel="1">Закрити</button></div></div>`;
 }
+function svcStmtForm(K) {  /* 2.94.0: 📄 виписка — за який період і формат; файл приходить у Telegram */
+  const S = st.svcStmt;
+  return `<div class="card" id="svStmtForm" style="margin:12px 0"><b>📄 Виписка · ${esc(K.name)}</b> <span class="muted small">— файл прийде вам у Telegram</span>
+    <div class="toolbar" style="margin:8px 0"><button class="chip" data-svsk="open">🧾 Неоплачене</button>
+      ${K.months.slice(0, 6).map(m => `<button class="chip" data-svsk="month" data-ym="${m.ym}">📅 ${esc(m.n.split(" ")[0].replace(/^./, x => x.toUpperCase()))}</button>`).join("")}
+      <button class="chip" data-svsk="all">📚 Весь період співпраці</button></div>
+    <div class="grid g3"><label>🗓 За період: з<input type="date" name="d1" value="${esc(S.d1 || "")}"></label><label>по<input type="date" name="d2" value="${esc(S.d2 || "")}"></label>
+      <label>&nbsp;<button class="chip" data-svsk="period">Надіслати за ці дати</button></label></div>
+    <div class="toolbar" style="margin-top:8px"><span class="muted small" style="align-self:center">Формат:</span><button class="chip ${S.fmt === "pdf" ? "on" : ""}" data-svsf="pdf">PDF</button><button class="chip ${S.fmt === "xlsx" ? "on" : ""}" data-svsf="xlsx">Excel</button><button class="chip" data-svsclose="1">Закрити</button></div>
+    <div class="muted small" style="margin-top:6px">Місяць і період — борг на початок, нараховано, оплати, що надійшли в ці дати, борг на кінець. Неоплачене — лише дні з боргом. Виписка за день — у розгорнутому дні.</div></div>`;
+}
 function svcView(c, head, bindTop) {
   if (!st.svcOpen) st.svcOpen = new Set();
   const key = JSON.stringify([st.svcSel, st.svcYm || ""]);
@@ -1650,8 +1661,9 @@ function svcView(c, head, bindTop) {
       <div class="toolbar" style="margin-top:12px">${mi + 1 < K.months.length ? `<button class="chip" data-svym="${K.months[mi + 1].ym}">◀ ${esc(K.months[mi + 1].n.split(" ")[0])}</button>` : ""}
         <b style="padding:0 8px">${esc((K.month || "").replace(/^./, x => x.toUpperCase()))} · ${fmt(K.m_sum)}</b>
         ${mi > 0 ? `<button class="chip" data-svym="${K.months[mi - 1].ym}">${esc(K.months[mi - 1].n.split(" ")[0])} ▶</button>` : ""}
-        <button class="chip" data-svx="${K.i}">📄 Виписка (Excel) → Telegram</button>
+        <button class="chip ${st.svcStmt ? "on" : ""}" data-svx="${K.i}">📄 Виписка → Telegram</button>
         <button class="chip" data-svpay="1">➕ Оплата за кілька днів</button></div>
+      ${st.svcStmt ? svcStmtForm(K) : ""}
       ${st.svcPay && st.svcPay.at === "top" ? svcPayForm(K) : ""}
       ${K.days.length ? `<div style="overflow-x:auto"><table><tr><th style="width:70px">Дата</th><th>Подія</th><th class="num">Сума</th><th class="num">Сплачено</th><th style="width:24px"></th></tr>
         ${K.days.map(d => { const op = st.svcOpen.has(K.ym + ":" + d.n); return `<tr class="click" data-svday="${d.n}"><td><b>${esc(d.d)}</b></td>
@@ -1660,7 +1672,7 @@ function svcView(c, head, bindTop) {
           ${op ? `<tr><td></td><td colspan="4">${d.items.map(x => `<div>${esc(x[0])} <span class="muted">— ${fmt(x[1])}</span></div>`).join("")}
             ${d.rooms ? `<div class="muted small">${esc(d.rooms)}</div>` : ""}
             <div class="small" style="margin-top:6px">${d.pays.length ? d.pays.map(p => `<div>Оплата ${esc(p.d)} ${p.how} — ${fmt(p.v)} ${p.ed ? `<button class="chip" data-svedit="${p.ed.row}" data-at="day:${d.n}">✏️</button>` : `<span class="muted">(з «Дохід»)</span>`}</div>`).join("") : `<span class="muted">Оплат за цей день немає</span>`}${d.sum - d.paid > 0 ? `<div><b>Лишилось ${fmt(d.sum - d.paid)}</b></div>` : ""}</div>
-            <div style="margin-top:6px"><button class="chip" data-svpayday="${d.n}">➕ Оплата за цей день</button></div>
+            <div style="margin-top:6px"><button class="chip" data-svpayday="${d.n}">➕ Оплата за цей день</button> <button class="chip" data-svxday="${esc(d.k)}">📄 Виписка за день → Telegram</button></div>
             ${st.svcPay && st.svcPay.at === "day:" + d.n ? svcPayForm(K) : ""}</td></tr>` : ""}`; }).join("")}</table></div>` : `<div class="empty"><b>✨</b>Нарахувань за цей місяць немає</div>`}
       <h3 style="margin-top:16px">Оплати за ${esc((K.month || "").split(" ")[0])}</h3>
       ${st.svcPay && st.svcPay.at === "pays" ? svcPayForm(K) : ""}
@@ -1681,9 +1693,20 @@ function svcView(c, head, bindTop) {
   split(c, list, top + det, st.svcSel !== undefined && st.svcSel !== null);
   bindTop(c);
   c.querySelectorAll("#mback,#dclose").forEach(mb => mb.onclick = () => { st.svcSel = null; st.svcYm = ""; render(); });
-  c.querySelectorAll("[data-svsel]").forEach(b => b.onclick = () => { const v = b.dataset.svsel; st.svcSel = v === "" ? null : +v; st.svcYm = ""; st.svcPay = null; render(); });
+  c.querySelectorAll("[data-svsel]").forEach(b => b.onclick = () => { const v = b.dataset.svsel; st.svcSel = v === "" ? null : +v; st.svcYm = ""; st.svcPay = null; st.svcStmt = null; render(); });
   c.querySelectorAll("[data-svym]").forEach(b => b.onclick = () => { st.svcYm = b.dataset.svym; render(); });
-  c.querySelectorAll("[data-svx]").forEach(b => b.onclick = () => svcLoad({act: "xlsx", i: +b.dataset.svx, ym: st.svcYm || ""}));
+  c.querySelectorAll("[data-svx]").forEach(b => b.onclick = () => { st.svcStmt = st.svcStmt ? null : {fmt: st.svcFmt || "pdf", d1: "", d2: ""}; render(); });
+  c.querySelectorAll("[data-svxday]").forEach(b => b.onclick = ev => { ev.stopPropagation(); svcLoad({act: "xlsx", i: K.i, ym: st.svcYm || "", kind: "day", day: b.dataset.svxday, fmt: st.svcFmt || "pdf"}); });
+  const sf = c.querySelector("#svStmtForm");
+  if (sf) {
+    const keepS = () => { st.svcStmt.d1 = sf.querySelector("[name=d1]").value; st.svcStmt.d2 = sf.querySelector("[name=d2]").value; };
+    sf.querySelectorAll("[data-svsf]").forEach(b => b.onclick = () => { keepS(); st.svcStmt.fmt = st.svcFmt = b.dataset.svsf; render(); });
+    sf.querySelector("[data-svsclose]").onclick = () => { st.svcStmt = null; render(); };
+    sf.querySelectorAll("[data-svsk]").forEach(b => b.onclick = () => { keepS(); const S = st.svcStmt, k = b.dataset.svsk;
+      if (k === "period" && (!S.d1 || !S.d2)) { toast("Вкажіть дати «з» і «по»."); return; }
+      if (k === "period" && S.d2 < S.d1) { toast("Дата «по» раніша за дату «з»."); return; }
+      svcLoad({act: "xlsx", i: K.i, ym: st.svcYm || "", kind: k, fmt: S.fmt, d1: S.d1, d2: S.d2, ...(k === "month" ? {sym: b.dataset.ym} : {})}); });
+  }
   c.querySelectorAll("[data-svday]").forEach(b => b.onclick = () => { const k = (K ? K.ym : "") + ":" + b.dataset.svday; st.svcOpen.has(k) ? st.svcOpen.delete(k) : st.svcOpen.add(k); render(); });
   c.querySelectorAll("[data-svpay]").forEach(b => b.onclick = () => { st.svcPay = st.svcPay && st.svcPay.at === "top" ? null : {at: "top", how: "cash", date: K.today, sum: "", day: "", comment: ""}; render(); });
   c.querySelectorAll("[data-svpayday]").forEach(b => b.onclick = ev => { ev.stopPropagation(); const d = K.days.find(x => x.n === +b.dataset.svpayday); if (!d) return;
@@ -1718,7 +1741,7 @@ function svcView(c, head, bindTop) {
 
 /* ═══════════════════════════ LIVE: 👥 Клієнти й представники, 📣 Повідомлення клієнтам (2.85.0) ═══════════════════════════
    Ті самі дії, що в Telegram («🏟 Послуги комплексу» → «👥 Клієнти й представники», «📣 Повідомлення клієнтам»). */
-const LCL = {data: null, loading: false, sel: new Set(), kind: "tech", text: "", open: null};
+const LCL = {data: null, loading: false, sel: new Set(), kind: "tech", text: "", open: null, edit: null};
 async function clLoad(body) {
   if (LCL.loading) return; LCL.loading = true;
   const r = await call("svc", Object.assign({act: "cl_get"}, body || {})); LCL.loading = false;
@@ -1726,18 +1749,55 @@ async function clLoad(body) {
   else LCL.data = LCL.data || {failed: true, clients: []};
   if (st.sec === "finance") render();
 }
+function clForm(c, head, bindTop) {
+  const E = LCL.edit, f = E.f, yn = (k, v) => `<div class="toolbar" style="margin:4px 0"><button class="chip ${f[k] === v ? "on" : ""}" data-fy="${k}:1">${v === f[k] && f[k] ? "✅ " : ""}Так</button><button class="chip ${!f[k] ? "on" : ""}" data-fy="${k}:0">${!f[k] ? "✅ " : ""}Ні</button></div>`;
+  const inp = (k, label, ph) => `<label class="muted small">${label}</label><input data-fk="${k}" value="${esc(f[k] || "")}" placeholder="${esc(ph || "")}" style="width:100%;margin:2px 0 8px">`;
+  c.innerHTML = head + `</div><div class="card"><h3>${E.old ? "✏️ Редагувати клієнта" : "➕ Новий клієнт"}</h3>
+    ${E.old && f.code ? `<div class="muted small">Код ${esc(f.code)}</div>` : ""}
+    ${inp("name", "Назва клієнта", "Напр.: Танці Енерджі")}
+    ${inp("cal", "Назва в календарі (після «Оренда: »)", "Як клієнт підписаний у календарі")}
+    <label class="muted small">Тип</label><div class="toolbar" style="margin:4px 0 8px"><button class="chip ${f.regular ? "on" : ""}" data-fr="1">Постійний</button><button class="chip ${!f.regular ? "on" : ""}" data-fr="0">Разовий</button></div>
+    <label class="muted small">Відміна броні оплачується</label>${yn("cancel_paid", true)}
+    <label class="muted small">Може гарантувати бронь без передплати</label>${yn("can", true)}
+    <label class="muted small">Нараховувати з</label><input type="date" data-fk="since" value="${esc(f.since || "")}" style="margin:2px 0 8px">
+    ${inp("keywords", "Ключові слова оплат (через кому)", "Напр.: Енерджі, Танці")}
+    ${inp("note", "Примітка", "")}
+    <label class="muted small">Статус</label><div class="toolbar" style="margin:4px 0 8px"><button class="chip ${!f.done ? "on" : ""}" data-fd="0">Діє</button><button class="chip ${f.done ? "on" : ""}" data-fd="1">Завершив співпрацю</button></div>
+    <div class="toolbar"><button class="chip" data-fsave="1">✅ Зберегти</button><button class="chip" data-fcancel="1">🔙 Назад</button></div>
+    <p class="muted small">Клієнтів не видаляємо — завершену співпрацю позначають статусом. Змінити назву можна: вона оновиться скрізь (покажу, що саме).</p></div>`;
+  bindTop(c);
+  const read = () => c.querySelectorAll("[data-fk]").forEach(i => f[i.dataset.fk] = i.value);
+  c.querySelectorAll("[data-fy]").forEach(b => b.onclick = () => { read(); const [k, v] = b.dataset.fy.split(":"); f[k] = v === "1"; render(); });
+  c.querySelectorAll("[data-fr]").forEach(b => b.onclick = () => { read(); f.regular = b.dataset.fr === "1"; render(); });
+  c.querySelectorAll("[data-fd]").forEach(b => b.onclick = () => { read(); f.done = b.dataset.fd === "1"; render(); });
+  c.querySelector("[data-fcancel]").onclick = () => { LCL.edit = null; render(); };
+  c.querySelector("[data-fsave]").onclick = async () => {
+    read();
+    if (!f.name.trim()) { toast("Вкажіть назву клієнта"); return; }
+    const call1 = async confirm => {
+      const r = await call("svc", {act: "cl_save", name: E.old || "", f, confirm});
+      return r;
+    };
+    let r = await call1(false);
+    if (r && r.confirm) { if (!confirm(r.confirm)) return; r = await call1(true); }
+    if (r) { LCL.edit = null; LCL.data = r; if (r.note) toast(r.note); render(); }
+  };
+}
 function clView(c, head, bindTop, tab) {
   if (!LCL.data) { c.innerHTML = head + `</div><div class="empty"><b>⏳</b>Завантажую клієнтів…</div>`; clLoad(); bindTop(c); return; }
   const D = LCL.data;
   if (D.failed) { c.innerHTML = head + `<button class="chip" data-clre="1">🔄 Ще раз</button></div><div class="empty"><b>⚠️</b>Не вдалося завантажити</div>`; bindTop(c); c.querySelector("[data-clre]").onclick = () => { LCL.data = null; render(); }; return; }
+  if (tab === "svcl" && LCL.edit) { clForm(c, head, bindTop); return; }
   let body = "";
   if (tab === "svcl") {
     body = (LCL.link ? `<div class="card" style="border-left:4px solid var(--ok,#2a7);margin-bottom:10px"><b>🔗 Посилання-запрошення</b> (одноразове, діє 7 днів):<div style="word-break:break-all;margin:6px 0"><code>${esc(LCL.link)}</code></div><button class="chip" data-clcopy="1">📋 Копіювати</button> <button class="chip" data-clhide="1">Сховати</button></div>` : "")
+      + `<div class="toolbar" style="margin-bottom:10px"><button class="chip" data-cladd="1">➕ Додати клієнта</button></div>`
       + (D.clients.length ? D.clients.map(k => `<div class="card" style="margin-bottom:10px"><div class="t"><b>${esc(k.name)}</b>${k.code ? ` <span class="muted small">код ${esc(k.code)}</span>` : ""}</div>
         <div class="muted small">Гарантія без передплати: ${k.can ? "так" : "ні"} (колонка в аркуші «Клієнти»)${k.invites ? ` · невикористаних запрошень: ${k.invites}` : ""}</div>
         ${k.people.length ? k.people.map(p => `<div class="row" style="display:flex;justify-content:space-between;align-items:center"><div>${p.resp ? "⭐" : "•"} <b>${esc(p.name)}</b> <span class="muted small">${esc(p.role)}${p.phone ? " · " + esc(p.phone) : ""}</span></div><button class="chip" data-cloff="${p.id}">⛔ Відключити</button></div>`).join("") : `<div class="muted small" style="margin:6px 0">Поки нікого не підключено.</div>`}
-        <div class="toolbar" style="margin-top:6px"><button class="chip" data-clinv="${k.i}" data-r="r">🔗 Запросити відповідальну особу</button><button class="chip" data-clinv="${k.i}" data-r="p">🔗 Запросити представника</button>${k.invites ? `<button class="chip" data-clrev="${k.i}">🚫 Відкликати запрошення</button>` : ""}</div></div>`).join("")
+        <div class="toolbar" style="margin-top:6px"><button class="chip" data-cledit="${esc(k.name)}">✏️ Редагувати</button><button class="chip" data-clinv="${k.i}" data-r="r">🔗 Запросити відповідальну особу</button><button class="chip" data-clinv="${k.i}" data-r="p">🔗 Запросити представника</button>${k.invites ? `<button class="chip" data-clrev="${k.i}">🚫 Відкликати запрошення</button>` : ""}</div></div>`).join("")
         : `<div class="empty"><b>👥</b>У «Клієнти» немає чинних клієнтів</div>`)
+      + ((D.all || []).filter(x => x.done).length ? `<h3>Завершили співпрацю</h3>` + D.all.filter(x => x.done).map(x => `<div class="card" style="margin-bottom:6px;display:flex;justify-content:space-between;align-items:center"><span>${esc(x.name)}</span><button class="chip" data-cledit="${esc(x.name)}">✏️ Редагувати</button></div>`).join("") : "")
       + `<p class="muted small">Відповідальна особа одна — з неї питають борг; змінити її можна лише новим запрошенням. Представників запрошує відповідальна особа сама або ви.</p>`;
   } else {
     body = `<div class="card" style="margin-bottom:10px"><b>Кому</b>
@@ -1752,6 +1812,8 @@ function clView(c, head, bindTop, tab) {
   c.innerHTML = head + `</div>` + body;
   bindTop(c);
   const q = s => c.querySelectorAll(s);
+  q("[data-cladd]").forEach(b => b.onclick = () => { LCL.edit = {old: null, f: {name: "", cal: "", regular: true, cancel_paid: true, since: new Date().toISOString().slice(0, 10), keywords: "", done: false, note: "", can: false}}; render(); });
+  q("[data-cledit]").forEach(b => b.onclick = () => { const x = (D.all || []).find(z => z.name === b.dataset.cledit); if (x) { LCL.edit = {old: x.name, f: Object.assign({}, x)}; render(); } });
   q("[data-clinv]").forEach(b => b.onclick = () => clLoad({act: "cl_invite", i: +b.dataset.clinv, role: b.dataset.r}));
   q("[data-clrev]").forEach(b => b.onclick = () => clLoad({act: "cl_revoke", i: +b.dataset.clrev}));
   q("[data-cloff]").forEach(b => b.onclick = () => { if (confirm("Відключити цю людину від кабінету клієнта?")) clLoad({act: "cl_off", id: +b.dataset.cloff}); });
