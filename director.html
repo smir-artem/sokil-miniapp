@@ -1914,6 +1914,95 @@ async function lhLoad() {
   if (r && r.inbox) { L.counts = {...L.counts, new: r.inbox.open, late: r.inbox.late}; }
   if (st.sec === "home") render();
 }
+/* ═══════════════════════════ LIVE: 🏟 Зайнятість (2.102.0) ═══════════════════════════
+   Ті самі календарі й підрахунки, що в Telegram. День по всій базі — сітка «приміщення × 07:00–23:00»; тиждень, місяць,
+   окреме приміщення — списком по днях; «📊 Звіт» — години. Бронь, «Мої броні», «Оренди кафе» — ті самі кнопки
+   Telegram, кроки — вікном. Лише перегляд: у календарях тут нічого не змінюється. */
+const LO = {p: "d", date: "", loc: "all", report: false, data: null, sel: null, key: ""};
+const OCK = {training: ["var(--inb)", "var(--in)"], rent: ["var(--okb)", "var(--ok)"], game: ["var(--wrb)", "var(--wr)"],
+             tournament: ["var(--wrb)", "var(--wr)"], tech: ["var(--erb)", "var(--er)"], cafe: ["var(--card2)", "var(--sub)"],
+             other: ["var(--card2)", "var(--sub)"]};
+async function loLoad() {
+  const key = [LO.p, LO.date, LO.loc, LO.report].join("|");
+  if (LO.key === key && (LO.data || LO.loading)) return;
+  LO.key = key; LO.data = null; LO.sel = null; LO.loading = true;
+  const r = await call("occ", {p: LO.p, date: LO.date, loc: LO.loc, report: LO.report});
+  if (LO.key !== key) return;
+  LO.loading = false;
+  LO.data = r || {failed: true}; if (r && !LO.date) LO.date = r.date; LO.key = [LO.p, LO.date, LO.loc, LO.report].join("|");
+  if (st.sec === "occupancy") render();
+}
+function loBlock(e, i) {
+  const H0 = 7 * 60, SPAN = 16 * 60, s = Math.max(e.s, H0), en = Math.min(Math.max(e.e, e.s + 15), H0 + SPAN);
+  if (en <= H0 || s >= H0 + SPAN) return "";
+  const [bg, fg] = OCK[e.kind] || OCK.other;
+  return `<div data-ev="${i}" title="${esc(e.t + " · " + e.title)}" style="position:absolute;top:3px;bottom:3px;left:${(s - H0) / SPAN * 100}%;width:${(en - s) / SPAN * 100}%;background:${bg};color:${fg};border-radius:5px;padding:2px 5px;font-size:11px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer;border:1px solid var(--line)">${e.icon} ${esc(e.title)}</div>`;
+}
+if (LIVE) {
+  VIEWS.occupancy = c => {
+    if (L.denied) { c.innerHTML = `<div class="empty"><b>🔒</b>${esc(L.denied)}</div>`; return; }
+    const D = LO.data;
+    const per = [["d", "День"], ["w", "Тиждень"], ["m", "Місяць"]];
+    const bar = `<div class="toolbar"><div class="seg">${per.map(m => `<button class="${!LO.report && LO.p === m[0] ? "on" : ""}" data-p="${m[0]}">${m[1]}</button>`).join("")}<button class="${LO.report ? "on" : ""}" data-rep="1">📊 Звіт</button></div>
+      <button class="btn sm" data-sh="prev">◀️</button><b>${D && D.title ? esc(D.title) : "…"}</b><button class="btn sm" data-sh="next">▶️</button><button class="btn sm" data-sh="today">↩️ Сьогодні</button>
+      <input type="date" id="lod" value="${esc(LO.date)}" style="width:150px">
+      <span class="sp" style="flex:1"></span><button class="btn p" data-bk="bk:new:o">📌 Бронь приміщення</button><button class="btn" data-bk="bk:list:o">📌 Мої броні</button><button class="btn" data-bk="cf:rl">☕ Оренди кафе</button></div>`;
+    const rooms = D && D.rooms ? D.rooms : [], extras = D && D.extras ? D.extras : [];
+    const chips = `<div class="chips" style="padding:0 0 12px"><button class="chip ${LO.loc === "all" ? "on" : ""}" data-loc="all">Уся база</button>${rooms.map(r => `<button class="chip ${LO.loc === r.key ? "on" : ""}" data-loc="${r.key}">${esc(r.name)}</button>`).join("")}${extras.map(r => `<button class="chip ${LO.loc === r.key ? "on" : ""}" data-loc="${r.key}" title="у години бази не входить">${esc(r.name)}</button>`).join("")}</div>`;
+    if (!D || LO.key !== [LO.p, LO.date, LO.loc, LO.report].join("|")) { c.innerHTML = bar + chips + `<div class="empty"><b>⏳</b>Читаю календарі…</div>`; bind(c); loLoad(); return; }
+    if (D.failed) { c.innerHTML = bar + chips + `<div class="empty"><b>⚠️</b>Не вдалося прочитати календарі. <button class="btn sm" data-re="1">🔄 Ще раз</button></div>`; bind(c); return; }
+    const miss = D.missing && D.missing.length ? `<div class="muted small" style="margin-top:8px">Не підключено календар: ${esc(D.missing.join(", "))}.</div>` : "";
+    const evs = [];  // усі показані події — для вибору
+    let main = "";
+    if (LO.report) {
+      const R = D.report || {}, T = R.total, mx = Math.max(1, ...(R.rooms || []).map(r => r.h));
+      main = `<div class="grid g2"><div class="card"><h2>📍 Години по приміщеннях</h2>${(R.rooms || []).map(r => `<div style="margin:8px 0"><div class="small" style="display:flex"><span>${esc(r.name)}</span><b style="margin-left:auto">${esc(r.hours)} · ${r.n}</b></div><div style="height:6px;border-radius:3px;background:var(--card2)"><div style="height:6px;border-radius:3px;background:var(--in);width:${r.h / mx * 100}%"></div></div></div>`).join("") || `<div class="muted">${LO.loc === "all" ? "Подій немає" : "Звіт по одному приміщенню — праворуч"}</div>`}</div>
+        <div class="card"><h2>${LO.loc === "all" ? "Разом по базі" : "Разом"}</h2>${T ? `<div>Усього: <b>${esc(T.hours)}</b> · ${esc(T.count)}</div>${T.kinds.map(k => `<div class="setrow"><div>${k.icon} ${esc(k.name)}</div><b>${esc(k.hours)} · ${k.n}</b></div>`).join("")}
+          ${T.who.length ? `<h3>Ким зайнято</h3>${T.who.map(w => `<div class="setrow"><div>${w.icon} ${esc(w.name)}</div><span>${esc(w.hours)} · ${w.n}</span></div>`).join("")}` : ""}
+          ${R.note ? `<div class="muted small" style="margin-top:8px">${esc(R.note)}</div>` : ""}` : `<div class="muted">Подій немає</div>`}</div></div>`;
+    } else if (D.grid) {
+      const hrs = Array.from({length: 16}, (_, i) => 7 + i);
+      const rowsH = D.grid.map(r => {
+        const allday = r.events.filter(e => e.all_day);
+        const blocks = r.events.map(e => { evs.push(e); return loBlock(e, evs.length - 1); }).join("");
+        return `<div style="display:grid;grid-template-columns:150px 1fr;align-items:stretch;border-top:1px solid var(--line)"><div class="small" style="padding:8px 6px"><b>${esc(r.name)}</b><div class="muted">${r.n ? esc(r.hours) : "вільно"}</div></div>
+          <div style="position:relative;min-height:38px;background:repeating-linear-gradient(90deg,transparent 0,transparent calc(100%/16 - 1px),var(--line) calc(100%/16 - 1px),var(--line) calc(100%/16))">${blocks}</div></div>`;
+      }).join("");
+      main = `<div class="card" style="overflow-x:auto"><div style="min-width:760px"><div style="display:grid;grid-template-columns:150px 1fr"><span></span><div style="display:grid;grid-template-columns:repeat(16,1fr)" class="muted small">${hrs.map(h => `<span>${String(h).padStart(2, "0")}:00</span>`).join("")}</div></div>${rowsH}</div>
+        <div class="muted small" style="margin-top:8px">${esc(D.total ? D.total.count : "")} · натисніть подію — деталі праворуч. Кольори: ⚽ тренування · 🤝 оренда · 🏟 ігри й турніри · 🛠 технічні · ☕ кафе й інше.</div>${miss}</div>`;
+    } else {
+      const byDay = {};
+      (D.events || []).forEach(e => { (byDay[e.iso] = byDay[e.iso] || {label: e.date, ev: []}).ev.push(e); });
+      main = `<div class="card"><h2>📋 Події · ${(D.events || []).length}${D.total ? ` · ${esc(D.total.hours)}` : ""}</h2>${Object.entries(byDay).map(([iso, d]) => `${LO.p !== "d" ? `<h3><a href="#" data-day="${iso}" style="text-decoration:none">${esc(d.label)}</a> <span class="muted small">· ${d.ev.length}</span></h3>` : ""}${d.ev.map(e => { evs.push(e); return `<div class="ev" data-ev="${evs.length - 1}" style="cursor:pointer"><span class="tm">${esc(e.t)}</span><span>${e.icon} ${esc(e.title)}</span><span class="muted">${LO.loc === "all" ? esc(e.loc) : ""}</span></div>`; }).join("")}`).join("") || `<div class="muted">Подій немає</div>`}${miss}</div>`;
+    }
+    const sel = LO.sel !== null && evs[LO.sel] ? evs[LO.sel] : null;
+    const side = LO.report ? "" : `<div class="card">${sel ? `<h2>${sel.icon} Подія</h2><div class="body" style="white-space:pre-wrap">${esc(sel.details)}</div>${sel.link ? `<div class="actions"><a class="btn" href="${esc(sel.link)}" target="_blank" rel="noopener">📅 Відкрити в календарі</a></div>` : ""}`
+      : `<h2>📊 ${LO.p === "d" ? "За день" : LO.p === "w" ? "За тиждень" : "За місяць"}</h2>${D.grid ? D.grid.filter(r => r.n).map(r => `<div class="setrow"><div>${esc(r.name)}</div><b>${esc(r.hours)}</b></div>`).join("") || `<div class="muted">Подій немає</div>`
+        : D.total ? `<div>Усього: <b>${esc(D.total.hours)}</b> · ${esc(D.total.count)}</div>${D.total.kinds.map(k => `<div class="setrow"><div>${k.icon} ${esc(k.name)}</div><b>${esc(k.hours)}</b></div>`).join("")}` : ""}
+        <div class="muted small" style="margin-top:8px">Натисніть подію — деталі тут.</div>`}</div>`;
+    c.innerHTML = bar + chips + (LO.report ? main : `<div class="grid" style="grid-template-columns:minmax(0,2.2fr) minmax(260px,1fr);align-items:start">${main}${side}</div>`);
+    bind(c);
+    c.querySelectorAll("[data-ev]").forEach(el => el.onclick = () => { LO.sel = +el.dataset.ev; render(); });
+    c.querySelectorAll("[data-day]").forEach(a => a.onclick = e => { e.preventDefault(); LO.p = "d"; LO.report = false; LO.date = a.dataset.day; render(); });
+    function bind(c) {
+      c.querySelectorAll("[data-p]").forEach(b => b.onclick = () => { LO.p = b.dataset.p; LO.report = false; render(); });
+      const rp = c.querySelector("[data-rep]"); if (rp) rp.onclick = () => { LO.report = true; render(); };
+      c.querySelectorAll("[data-sh]").forEach(b => b.onclick = () => { const D2 = LO.data; LO.date = b.dataset.sh === "today" ? (D2 && D2.today) || "" : (D2 && D2[b.dataset.sh]) || LO.date; render(); });
+      const di = c.querySelector("#lod"); if (di) di.onchange = () => { if (di.value) { LO.date = di.value; render(); } };
+      c.querySelectorAll("[data-loc]").forEach(b => b.onclick = () => { LO.loc = b.dataset.loc; render(); });
+      const re = c.querySelector("[data-re]"); if (re) re.onclick = () => { LO.key = ""; LO.data = null; LO.loading = false; render(); };
+      c.querySelectorAll("[data-bk]").forEach(b => b.onclick = async () => {
+        b.disabled = true;
+        const r = await call("occ_press", {data: b.dataset.bk});
+        b.disabled = false;
+        if (!r) return;
+        const reload = r2 => { if (r2 && r2.note) { LO.key = ""; LO.data = null; LO.loading = false; render(); } };
+        if (r.note) toast(r.note);
+        if (r.step) stepModal({id: "🏟 Зайнятість", rid: 0}, r.step, reload);
+      });
+    }
+  };
+}
 if (LIVE) {
   VIEWS.home = c => {
     if (L.denied) { c.innerHTML = `<div class="empty"><b>🔒</b>${esc(L.denied)}</div>`; return; }
