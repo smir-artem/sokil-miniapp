@@ -413,6 +413,7 @@ function renderNav() {
   // 2.57.0: пункт меню — розділ з початку (без відкритої картки); вкладки й пошук лишаються
   $("#nav").querySelectorAll("button").forEach(b => b.onclick = () => { st.sel[b.dataset.sec] = null; go(b.dataset.sec); });
 }
+const LIVE_SECS = ["home", "inbox", "settings", "members", "finance", "groups", "occupancy"];  // справжні дані (2.102.1: + 🏟 Зайнятість)
 function go(sec, sel) { st.sec = sec; if (sel !== undefined) st.sel[sec] = sel; render(); }
 function render() {
   renderNav();
@@ -425,8 +426,8 @@ function render() {
   c.className = "content"; c.scrollTop = 0;
   (VIEWS[st.sec] || (() => c.innerHTML = ""))(c);
   const nl = c.querySelector(".pane.list"); if (nl && keep) nl.scrollTop = keep;
-  if (LIVE && !["home", "inbox", "settings", "members", "finance", "groups"].includes(st.sec))  // 2.33.0: решта розділів — поки демо (2.56.0: 📋 Склад ГО — справжні)
-    c.insertAdjacentHTML("afterbegin", `<div class="card" style="border-left:4px solid #FFEC02;margin-bottom:12px;grid-column:1/-1">🧪 <b>Демо-дані.</b> Цей розділ підключимо до справжніх даних згодом. Справжні дані зараз — у «🏠 Головна», «📥 Скринька», «📋 Склад ГО», «👥 Персонал» і «💰 Фінанси».</div>`);
+  if (LIVE && !LIVE_SECS.includes(st.sec))  // 2.33.0: решта розділів — поки демо (2.56.0: 📋 Склад ГО — справжні)
+    c.insertAdjacentHTML("afterbegin", `<div class="card" style="border-left:4px solid #FFEC02;margin-bottom:12px;grid-column:1/-1">🧪 <b>Демо-дані.</b> Цей розділ підключимо до справжніх даних згодом. Справжні дані зараз — у «🏠 Головна», «📥 Скринька», «📋 Склад ГО», «👥 Персонал», «💰 Фінанси» і «🏟 Зайнятість».</div>`);
   setHash();
 }
 function split(c, listHtml, detailHtml, hasSel) {
