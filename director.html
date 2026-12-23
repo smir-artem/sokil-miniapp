@@ -445,7 +445,7 @@ function renderNav() {
   // 2.57.0: пункт меню — розділ з початку (без відкритої картки); вкладки й пошук лишаються
   $("#nav").querySelectorAll("button").forEach(b => b.onclick = () => { st.sel[b.dataset.sec] = null; go(b.dataset.sec); });
 }
-const LIVE_SECS = ["home", "inbox", "settings", "members", "finance", "groups", "occupancy"];  // справжні дані (2.102.1: + 🏟 Зайнятість)
+const LIVE_SECS = ["home", "inbox", "settings", "members", "finance", "groups", "occupancy", "tech"];  // справжні дані (2.102.1: + 🏟 Зайнятість)
 function go(sec, sel) { st.sec = sec; if (sel !== undefined) st.sel[sec] = sel; render(); }
 function render() {
   renderNav();
@@ -459,7 +459,7 @@ function render() {
   (VIEWS[st.sec] || (() => c.innerHTML = ""))(c);
   const nl = c.querySelector(".pane.list"); if (nl && keep) nl.scrollTop = keep;
   if (LIVE && !LIVE_SECS.includes(st.sec))  // 2.33.0: решта розділів — поки демо (2.56.0: 📋 Склад ГО — справжні)
-    c.insertAdjacentHTML("afterbegin", `<div class="card" style="border-left:4px solid #FFEC02;margin-bottom:12px;grid-column:1/-1">🧪 <b>Демо-дані.</b> Цей розділ підключимо до справжніх даних згодом. Справжні дані зараз — у «🏠 Головна», «📥 Скринька», «📋 Склад ГО», «👥 Персонал», «💰 Фінанси» і «🏟 Зайнятість».</div>`);
+    c.insertAdjacentHTML("afterbegin", `<div class="card" style="border-left:4px solid #FFEC02;margin-bottom:12px;grid-column:1/-1">🧪 <b>Демо-дані.</b> Цей розділ підключимо до справжніх даних згодом. Справжні дані зараз — у «🏠 Головна», «📥 Скринька», «📋 Склад ГО», «👥 Персонал», «💰 Фінанси», «🏟 Зайнятість» і «🛠 Технічне».</div>`);
   setHash();
 }
 function split(c, listHtml, detailHtml, hasSel) {
@@ -1979,6 +1979,73 @@ async function lhLoad() {
   const r = await call("home", {}); LH.loading = false; LH.data = r || {failed: true};
   if (r && r.inbox) { L.counts = {...L.counts, new: r.inbox.open, late: r.inbox.late}; }
   if (st.sec === "home") render();
+}
+/* ═══════════════════════════ LIVE: 🛠 Технічне (2.105.0) — лише адміністратор ═══════════════════════════
+   Плитки стану (як /tech), журнал помилок, команди з того самого переліку, що /admin: перевірки — одразу, дії й команди з
+   параметрами — з підтвердженням, небезпечні — лише в Telegram (копіювати). Вивід — тут, слід — у чаті. */
+const LT = {data: null, loading: false, lvl: "err", q: "", out: null, open: -1};
+async function ltLoad() {
+  if (LT.loading) return;
+  LT.loading = true;
+  const r = await call("tech", {});
+  LT.loading = false; LT.data = r || {failed: true};
+  if (st.sec === "tech") render();
+}
+async function ltRun(cmd, args, confirmed) {
+  LT.out = {cmd: "/" + cmd + (args ? " " + args : ""), text: "⏳ Виконую…"}; render();
+  const r = await call("tech_cmd", {cmd, args, confirmed: !!confirmed});
+  if (!r) { LT.out = null; render(); return; }
+  if (r.confirm) {
+    LT.out = null; render();
+    modal(`<h3>Виконати /${esc(cmd)}${args ? " " + esc(args) : ""}?</h3><div class="muted small">Команда виконається так само, як у Telegram${["update", "rollback", "restart"].includes(cmd) ? "; Сокіл Цифровий перезапуститься, стіл перепідключиться за хвилину-дві" : ""}.</div>
+      <div class="actions"><button class="btn p" id="ok">▶️ Так, виконати</button><button class="btn" id="no">Скасувати</button></div>`,
+      (m, close) => { m.querySelector("#no").onclick = close; m.querySelector("#ok").onclick = () => { close(); ltRun(cmd, args, true); }; });
+    return;
+  }
+  LT.out = {cmd: "/" + cmd + (args ? " " + args : ""), text: r.out || "✅ Виконано."}; render();
+  if (r.step) stepModal({id: "/" + cmd, rid: 0}, r.step, r2 => { if (r2 && r2.note) { LT.out = {cmd: "/" + cmd, text: r2.note}; render(); } });
+}
+if (LIVE) {
+  VIEWS.tech = c => {
+    if (!LT.data) { c.innerHTML = `<div class="empty"><b>⏳</b>Збираю технічний стан…</div>`; ltLoad(); return; }
+    const D = LT.data;
+    if (D.failed) { c.innerHTML = `<div class="empty"><b>🔒</b>Розділ «Технічне» — лише для адміністратора або не вдалося завантажити. <button class="btn sm" data-re="1">🔄 Ще раз</button></div>`; c.querySelector("[data-re]").onclick = () => { LT.data = null; render(); }; return; }
+    const tile = (l, v, d, ok) => `<div class="card kpi"><div class="l">${l}</div><div class="v" style="color:${ok === true ? "var(--ok)" : ok === false ? "var(--wr)" : "inherit"}">${v}</div><div class="d">${d}</div></div>`;
+    const logs = D.log.filter(x => LT.lvl === "all" || (LT.lvl === "err" ? x.lvl === "ERROR" : x.lvl !== "INFO"));
+    const q = LT.q.trim().toLowerCase();
+    const groups = D.groups.map(g => ({...g, cmds: g.cmds.filter(x => !q || x.cmd.includes(q) || x.desc.toLowerCase().includes(q))})).filter(g => g.cmds.length);
+    const modeBtn = x => x.mode === "tg" ? `<button class="chip" data-cp="${x.cmd}" title="Небезпечна — лише в Telegram">🔒 скопіювати</button>`
+      : `<button class="chip ${x.mode === "confirm" ? "" : "on"}" data-run="${x.cmd}">${x.mode === "confirm" ? "▶️ з підтвердженням" : "▶️ виконати"}</button>`;
+    c.innerHTML = `<div class="toolbar"><span class="muted small">Оновлено о ${esc(D.updated)}</span><button class="chip" data-re="1">🔄 Оновити</button></div>
+      <div class="grid g4">
+        ${tile("Сокіл Цифровий", "✅ " + esc(D.version), "працює з " + esc(D.started), true)}
+        ${tile("Резервна копія", D.backup_ok ? "✅" : "⚠️", esc(D.backup).slice(0, 90), D.backup_ok)}
+        ${tile("Помилки за добу", (D.err ? "⚠️ " : "✅ ") + D.err, "попереджень " + D.warn, !D.err)}
+        ${tile("Google-таблиці", D.gdown ? "⛔ пауза" : D.queue ? "⚠️ " + D.queue : "✅", "знімок " + D.snap + " · " + esc(D.snap_new || "—") + " · черга " + D.queue, !D.gdown && !D.queue)}
+      </div>
+      ${D.pending_sheets ? `<div class="card" style="margin-top:12px;border-left:4px solid var(--wr)">⚠️ Ще не перенесено в «Дані бота»: ${D.pending_sheets} аркушів — /migrate_data (лише в Telegram).</div>` : ""}
+      <div class="grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);align-items:start;margin-top:12px">
+        <div class="card"><h2>📚 Команди</h2><input id="cq" placeholder="🔍 Пошук: «борг», «відвід», «тривога»…" value="${esc(LT.q)}">
+          <div class="row small" style="margin:8px 0;display:flex;gap:6px;align-items:center"><span class="muted">Параметри:</span><input id="ca" placeholder="напр. 10.2026, errors, coaches" style="flex:1"></div>
+          ${groups.map(g => `<h3>${esc(g.title)}</h3>${g.cmds.map(x => `<div class="setrow"><div><b>/${esc(x.cmd)}</b> <span class="muted small">— ${esc(x.desc)}</span></div>${modeBtn(x)}</div>`).join("")}`).join("") || `<div class="muted">Нічого не знайдено</div>`}
+          <div class="muted small" style="margin-top:8px">▶️ виконати — перевірки, нічого не змінюють; з підтвердженням — дії й будь-яка команда з параметрами; 🔒 — небезпечні, лише в Telegram. Перелік той самий, що /admin.</div></div>
+        <div>
+          ${LT.out ? `<div class="card" style="margin-bottom:12px"><h2>Результат: ${esc(LT.out.cmd)}</h2><div class="body" style="white-space:pre-wrap;max-height:50vh;overflow:auto">${esc(LT.out.text)}</div></div>` : ""}
+          <div class="card"><h2>📜 Журнал помилок <span class="muted small">· 7 днів</span></h2>
+            <div class="seg" style="margin-bottom:8px">${[["err", "Помилки"], ["warn", "+ попередження"], ["all", "Усе"]].map(m => `<button class="${LT.lvl === m[0] ? "on" : ""}" data-lv="${m[0]}">${m[1]}</button>`).join("")}</div>
+            ${logs.length ? logs.slice(0, 80).map((x, i) => `<div data-lg="${i}" style="font-family:ui-monospace,monospace;font-size:12px;padding:4px 0;border-bottom:1px solid var(--line);cursor:pointer;${LT.open === i ? "white-space:pre-wrap" : "white-space:nowrap;overflow:hidden;text-overflow:ellipsis"}">${esc(x.ts)} <b style="color:var(${x.lvl === "ERROR" ? "--er" : x.lvl === "WARNING" ? "--wr" : "--sub"})">${x.lvl === "WARNING" ? "WARN" : x.lvl}</b> ${esc(x.text)}</div>`).join("") : `<div class="muted">✅ Записів немає</div>`}</div>
+        </div></div>`;
+    c.querySelectorAll("[data-re]").forEach(b => b.onclick = () => { LT.data = null; render(); });
+    const cq = c.querySelector("#cq"); cq.oninput = () => { LT.q = cq.value; const pos = cq.selectionStart; render(); const n = document.querySelector("#cq"); if (n) { n.focus(); n.setSelectionRange(pos, pos); } };
+    c.querySelectorAll("[data-lv]").forEach(b => b.onclick = () => { LT.lvl = b.dataset.lv; LT.open = -1; render(); });
+    c.querySelectorAll("[data-lg]").forEach(d => d.onclick = () => { LT.open = LT.open === +d.dataset.lg ? -1 : +d.dataset.lg; render(); });
+    c.querySelectorAll("[data-run]").forEach(b => b.onclick = () => ltRun(b.dataset.run, c.querySelector("#ca").value.trim(), false));
+    c.querySelectorAll("[data-cp]").forEach(b => b.onclick = async () => {
+      const t = "/" + b.dataset.cp;
+      try { await navigator.clipboard.writeText(t); } catch (e) {}
+      toast("📋 " + t + " — вставте й надішліть у чаті з Сокіл Цифровий");
+    });
+  };
 }
 /* ═══════════════════════════ LIVE: 🏟 Зайнятість (2.102.0) ═══════════════════════════
    Ті самі календарі й підрахунки, що в Telegram. День по всій базі — сітка «приміщення × 07:00–23:00»; тиждень, місяць,
