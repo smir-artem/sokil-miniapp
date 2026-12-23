@@ -374,6 +374,38 @@ const api = {
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const st = {sec: "home", tab: {}, sel: {}, filter: {}, month: NOW_MONTH, occ: {mode:"day", d:0, room:""}, q:""};
+/* 2.104.0: номер телефону натискається → ✈️ написати в Telegram (особистий чат, t.me/+номер) / 📞 подзвонити / 📋 скопіювати */
+function telNorm(p) {
+  let d = String(p || "").replace(/\D/g, "");
+  if (d.length === 10 && d[0] === "0") d = "38" + d;
+  return d.length >= 9 ? "+" + d : "";
+}
+function tel(p) {
+  const n = telNorm(p);
+  return n ? `<a href="#" class="tel" data-tel="${esc(n)}" title="Написати в Telegram / подзвонити">${esc(p)}</a>` : esc(p || "—");
+}
+function telMenu(a) {
+  document.querySelectorAll(".telmenu").forEach(x => x.remove());
+  const n = a.dataset.tel, r = a.getBoundingClientRect(), m = document.createElement("div");
+  m.className = "telmenu";
+  m.style.cssText = `position:fixed;z-index:60;left:${Math.min(r.left, innerWidth - 240)}px;top:${r.bottom + 6}px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px;display:flex;flex-direction:column;gap:4px;min-width:220px;box-shadow:0 8px 24px rgba(0,0,0,.35)`;
+  m.innerHTML = `<button class="btn" data-t="tg">✈️ Написати в Telegram</button><a class="btn" href="tel:${n}" data-t="call">📞 Подзвонити</a><button class="btn" data-t="cp">📋 Скопіювати ${esc(n)}</button>`;
+  document.body.appendChild(m);
+  const off = e => { if (!m.contains(e.target)) { m.remove(); document.removeEventListener("click", off, true); } };
+  setTimeout(() => document.addEventListener("click", off, true), 0);
+  m.querySelector('[data-t="tg"]').onclick = () => {
+    const url = "https://t.me/" + n, w = window.Telegram && Telegram.WebApp;
+    if (w && w.openTelegramLink && w.initData) w.openTelegramLink(url); else window.open(url, "_blank", "noopener");
+    m.remove();
+  };
+  m.querySelector('[data-t="call"]').onclick = () => setTimeout(() => m.remove(), 50);
+  m.querySelector('[data-t="cp"]').onclick = async () => {
+    try { await navigator.clipboard.writeText(n); }
+    catch (e) { const t = document.createElement("textarea"); t.value = n; document.body.appendChild(t); t.select(); try { document.execCommand("copy"); } catch (e2) {} t.remove(); }
+    m.remove(); toast("📋 Скопійовано: " + n);
+  };
+}
+document.addEventListener("click", e => { const a = e.target.closest && e.target.closest("a[data-tel]"); if (a) { e.preventDefault(); telMenu(a); } });
 function toast(t) { const el = document.createElement("div"); el.className = "toast"; el.textContent = t; document.body.appendChild(el); setTimeout(() => el.remove(), 2600); }
 function demoDone(t) { toast((DEMO ? "Демо: " : "") + t); }
 function badge(s) { const v = STATUS[s] || [s, "b-mute"]; return `<span class="badge ${v[1]}">${v[0]}</span>`; }
@@ -651,7 +683,7 @@ VIEWS.members = c => {
 function memberCard(m) {
   const ks = m.kids.map(kidById), aps = appeals.filter(a => a.member === m.id);
   return `<div class="dhead"><div style="font-size:30px">👤</div><div><div class="ttl">${esc(mname(m))}</div><div class="yline"></div></div></div>
-    <dl class="meta"><dt>ID</dt><dd>${m.id} · ${m.cat} · ${m.status}</dd><dt>Телефон</dt><dd>${m.phone}</dd>${m.email ? `<dt>E-mail</dt><dd>${m.email}</dd>` : ""}
+    <dl class="meta"><dt>ID</dt><dd>${m.id} · ${m.cat} · ${m.status}</dd><dt>Телефон</dt><dd>${tel(m.phone)}</dd>${m.email ? `<dt>E-mail</dt><dd>${m.email}</dd>` : ""}
     <dt>Сокіл Цифровий</dt><dd>${m.tg ? "📱 підключено" : "<span class='muted'>не підключено</span>"}</dd>
     <dt>Внесок</dt><dd><b>${fmt(feeOf(m))}</b> / міс${m.benefit ? ` · 🎟 фін. підтримка ${m.benefit}%${m.benefitBy ? " — " + esc(m.benefitBy) : " (2+ дітей, автоматично)"}` : ""}</dd>
     <dt>Борг</dt><dd>${fmt(ks.reduce((s, k) => s + k.debt, 0))}</dd></dl>
@@ -667,7 +699,7 @@ function kidCard(k) {
   const fin = MONTHS.slice(0, NOW_MONTH + 1).map((mo, i) => { const due = FEE * (1 - (m.benefit || 0) / 100); const paid = i === NOW_MONTH && k.debt ? 0 : due; return [mo, due, paid]; });
   return `<div class="dhead"><div style="font-size:30px">⚽</div><div><div class="ttl">${esc(kname(k))}</div><div class="yline"></div></div></div>
     <dl class="meta"><dt>ID</dt><dd>${k.id}</dd><dt>Група</dt><dd><a href="#" data-grp="${k.g}" onclick="return false">${k.g}</a> · ${k.status}</dd><dt>Народження</dt><dd>${k.born.split("-").reverse().join(".")}</dd>
-    <dt>Член ГО</dt><dd><a href="#" data-id="${m.id}" onclick="return false">${esc(mname(m))}</a> · ${m.phone}</dd><dt>Документ</dt><dd>${docBadge(k)} ${k.docs === "є" ? `<button class="btn sm" data-act="doc">📎 Переглянути</button>` : ""}</dd>
+    <dt>Член ГО</dt><dd><a href="#" data-id="${m.id}" onclick="return false">${esc(mname(m))}</a> · ${tel(m.phone)}</dd><dt>Документ</dt><dd>${docBadge(k)} ${k.docs === "є" ? `<button class="btn sm" data-act="doc">📎 Переглянути</button>` : ""}</dd>
     <dt>Відвідуваність</dt><dd>${k.att}% за сезон · востаннє ${k.lastSeen ? k.lastSeen + " дн. тому" : "сьогодні"}</dd></dl>
     <div class="actions"><button class="btn" data-act="moveKid">🔄 Перевести</button><button class="btn" data-act="moveKid">➕ Додаткова група</button></div>
     <h3>Фінанси сезону</h3><table><tr><th>Місяць</th><th class="num">Нараховано</th><th class="num">Сплачено</th></tr>${fin.map(f => `<tr><td>${f[0]}</td><td class="num">${fmt(f[1])}</td><td class="num">${f[2] < f[1] ? `<span style="color:var(--er)">${fmt(f[2])}</span>` : fmt(f[2])}</td></tr>`).join("")}</table>
@@ -1445,7 +1477,7 @@ if (LIVE) {
       const ks = m.kids.map(kidBy).filter(Boolean);
       det = `<div class="dhead"><div style="font-size:30px">👤</div><div><div class="ttl">${esc(m.name)}</div><div class="yline"></div></div></div>
         <dl class="meta"><dt>ID</dt><dd>${esc(m.id)} · ${esc(m.cat || "—")} · ${esc(m.status)}${m.stop ? " з " + esc(m.stop) : ""}</dd>
-        <dt>Телефон</dt><dd>${esc(m.phone || "—")}</dd>
+        <dt>Телефон</dt><dd>${tel(m.phone)}</dd>
         <dt>Сокіл Цифровий</dt><dd>${m.tg ? "📱 підключено" : "<span class='muted'>📵 не підключено</span>"}</dd>
         <dt>Внесок</dt><dd>${m.fee ? `<b>${fmt(m.fee)}</b> / міс` : "—"}${m.benefit ? ` · фін. підтримка ${m.benefit}%` : ""}${m.disc > 0 && !m.benefit ? ` · знижка ${m.disc}%` : ""}</dd>
         <dt>Баланс</dt><dd>${bal(m.dues)}</dd></dl>
@@ -1901,7 +1933,7 @@ function clView(c, head, bindTop, tab) {
       + `<div class="toolbar" style="margin-bottom:10px"><button class="chip" data-cladd="1">➕ Додати клієнта</button></div>`
       + (D.clients.length ? D.clients.map(k => `<div class="card" style="margin-bottom:10px"><div class="t"><b>${esc(k.name)}</b>${k.code ? ` <span class="muted small">код ${esc(k.code)}</span>` : ""}</div>
         <div class="muted small">Гарантія без передплати: ${k.can ? "так" : "ні"} (колонка в аркуші «Клієнти»)${k.invites ? ` · невикористаних запрошень: ${k.invites}` : ""}</div>
-        ${k.people.length ? k.people.map(p => `<div class="row" style="display:flex;justify-content:space-between;align-items:center"><div>${p.resp ? "⭐" : "•"} <b>${esc(p.name)}</b> <span class="muted small">${esc(p.role)}${p.phone ? " · " + esc(p.phone) : ""}</span></div><button class="chip" data-cloff="${p.id}">⛔ Відключити</button></div>`).join("") : `<div class="muted small" style="margin:6px 0">Поки нікого не підключено.</div>`}
+        ${k.people.length ? k.people.map(p => `<div class="row" style="display:flex;justify-content:space-between;align-items:center"><div>${p.resp ? "⭐" : "•"} <b>${esc(p.name)}</b> <span class="muted small">${esc(p.role)}${p.phone ? " · " + tel(p.phone) : ""}</span></div><button class="chip" data-cloff="${p.id}">⛔ Відключити</button></div>`).join("") : `<div class="muted small" style="margin:6px 0">Поки нікого не підключено.</div>`}
         <div class="toolbar" style="margin-top:6px"><button class="chip" data-cledit="${esc(k.name)}">✏️ Редагувати</button><button class="chip" data-clinv="${k.i}" data-r="r">🔗 Запросити відповідальну особу</button><button class="chip" data-clinv="${k.i}" data-r="p">🔗 Запросити представника</button>${k.invites ? `<button class="chip" data-clrev="${k.i}">🚫 Відкликати запрошення</button>` : ""}</div></div>`).join("")
         : `<div class="empty"><b>👥</b>У «Клієнти» немає чинних клієнтів</div>`)
       + ((D.all || []).filter(x => x.done).length ? `<h3>Завершили співпрацю</h3>` + D.all.filter(x => x.done).map(x => `<div class="card" style="margin-bottom:6px;display:flex;justify-content:space-between;align-items:center"><span>${esc(x.name)}</span><button class="chip" data-cledit="${esc(x.name)}">✏️ Редагувати</button></div>`).join("") : "")
@@ -2112,7 +2144,7 @@ if (LIVE) {
       const coach = x.cat === "coach" || x.groups.length;
       det = `<div class="dhead"><div style="font-size:30px">${coach ? "👟" : x.mgmt ? "🏛" : "👤"}</div><div><div class="ttl">${esc(x.name)}</div><div class="yline"></div></div></div>
         <dl class="meta"><dt>Посади</dt><dd>${esc(x.pos.join(", ") || "—")}</dd><dt>Рівень</dt><dd>${esc(x.level)}</dd>
-        ${x.area ? `<dt>Ділянка</dt><dd>${esc(x.area)}</dd>` : ""}<dt>Телефон</dt><dd>${esc(x.phone || "—")}</dd>
+        ${x.area ? `<dt>Ділянка</dt><dd>${esc(x.area)}</dd>` : ""}<dt>Телефон</dt><dd>${tel(x.phone)}</dd>
         <dt>Сокіл Цифровий</dt><dd>${x.tg ? "📱 підключено" : "<span class='muted'>📵 не підключено</span>"}</dd>
         ${x.status ? `<dt>Статус</dt><dd>${esc(x.status)}</dd>` : ""}${x.note ? `<dt>Примітка</dt><dd>${esc(x.note)}</dd>` : ""}</dl>`;
       if (coach) {
