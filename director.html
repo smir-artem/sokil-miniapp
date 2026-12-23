@@ -445,7 +445,7 @@ function renderNav() {
   // 2.57.0: пункт меню — розділ з початку (без відкритої картки); вкладки й пошук лишаються
   $("#nav").querySelectorAll("button").forEach(b => b.onclick = () => { st.sel[b.dataset.sec] = null; go(b.dataset.sec); });
 }
-const LIVE_SECS = ["home", "inbox", "settings", "members", "finance", "groups", "occupancy", "tech"];  // справжні дані (2.102.1: + 🏟 Зайнятість)
+const LIVE_SECS = ["home", "inbox", "settings", "members", "finance", "groups", "occupancy", "tech", "newcomers"];  // справжні дані (2.102.1: + 🏟 Зайнятість)
 function go(sec, sel) { st.sec = sec; if (sel !== undefined) st.sel[sec] = sel; render(); }
 function render() {
   renderNav();
@@ -459,7 +459,7 @@ function render() {
   (VIEWS[st.sec] || (() => c.innerHTML = ""))(c);
   const nl = c.querySelector(".pane.list"); if (nl && keep) nl.scrollTop = keep;
   if (LIVE && !LIVE_SECS.includes(st.sec))  // 2.33.0: решта розділів — поки демо (2.56.0: 📋 Склад ГО — справжні)
-    c.insertAdjacentHTML("afterbegin", `<div class="card" style="border-left:4px solid #FFEC02;margin-bottom:12px;grid-column:1/-1">🧪 <b>Демо-дані.</b> Цей розділ підключимо до справжніх даних згодом. Справжні дані зараз — у «🏠 Головна», «📥 Скринька», «📋 Склад ГО», «👥 Персонал», «💰 Фінанси», «🏟 Зайнятість» і «🛠 Технічне».</div>`);
+    c.insertAdjacentHTML("afterbegin", `<div class="card" style="border-left:4px solid #FFEC02;margin-bottom:12px;grid-column:1/-1">🧪 <b>Демо-дані.</b> Цей розділ підключимо до справжніх даних згодом. Справжні дані зараз — у «🏠 Головна», «📥 Скринька», «📋 Склад ГО», «👥 Персонал», «💰 Фінанси», «🏟 Зайнятість», «🛠 Технічне» і «🆕 Новенькі».</div>`);
   setHash();
 }
 function split(c, listHtml, detailHtml, hasSel) {
@@ -1282,7 +1282,8 @@ function fsModal(rid, done, mid0) {
 if (LIVE) {
   document.querySelectorAll(".demo-flag").forEach(el => el.style.display = "none");  // 2.33.2: справжні дані — без «ДЕМО»
   const LT = [["new","🆕 Нові"],["work","⏳ В роботі"],["late","⌛ Прострочені"],["closed","🏁 Закриті"]];
-  counts = () => ({inbox: (L.counts.new || 0) + (L.counts.work || 0), late: L.counts.late || 0, appeals: 0, newcomers: 0});
+  counts = () => ({inbox: (L.counts.new || 0) + (L.counts.work || 0), late: L.counts.late || 0, appeals: 0,
+                   newcomers: typeof LN !== "undefined" && LN.data && LN.data.action ? LN.data.action.length : 0});
   { const ai = SECTIONS.findIndex(s => s[0] === "appeals"); if (ai >= 0) SECTIONS.splice(ai, 1); }  // 2.101.0: демо «📨 Звернення» — прибрано (усе в «📥 Скринька»)
   VIEWS.inbox = c => {
     if (L.denied) { c.innerHTML = `<div class="empty"><b>🔒</b>${esc(L.denied)}</div>`; return; }
@@ -1979,6 +1980,89 @@ async function lhLoad() {
   const r = await call("home", {}); LH.loading = false; LH.data = r || {failed: true};
   if (r && r.inbox) { L.counts = {...L.counts, new: r.inbox.open, late: r.inbox.late}; }
   if (st.sec === "home") render();
+}
+/* ═══════════════════════════ LIVE: 🆕 Новенькі (2.106.0) ═══════════════════════════
+   Шлях нової дитини: запис на ознайомче → прийшла → ходить до заяви → заява → зарахування. Те, що триває, — завжди,
+   завершене — за обраний місяць. Дії — кнопки карток Скриньки (ті самі, що в Telegram), наступні кроки — вікном. */
+const LN = {data: null, loading: false, tab: "act", month: "", grp: "", st: "", sel: null, card: null};
+async function lnLoad(fresh) {
+  if (LN.loading) return;
+  LN.loading = true;
+  const r = await call("newcomers", {month: LN.month, fresh: !!fresh});
+  LN.loading = false; LN.data = r || {failed: true}; if (r) LN.month = r.month;
+  if (st.sec === "newcomers") render();
+}
+async function lnCard(rid) {
+  LN.card = {loading: true}; render();
+  const r = await call("card", {rid});
+  LN.card = r || null; render();
+}
+if (LIVE) {
+  VIEWS.newcomers = c => {
+    if (!LN.data) { c.innerHTML = `<div class="empty"><b>⏳</b>Збираю новеньких…</div>`; lnLoad(); return; }
+    const D = LN.data;
+    if (D.failed) { c.innerHTML = `<div class="empty"><b>⚠️</b>Не вдалося завантажити. <button class="btn sm" data-re="1">🔄 Ще раз</button></div>`; c.querySelector("[data-re]").onclick = () => { LN.data = null; render(); }; return; }
+    const F = D.funnel, G = LN.grp, byG = x => !G || x.group === G;
+    const kpi = (l, v, d) => `<div class="card kpi"><div class="l">${l}</div><div class="v">${v}</div>${d ? `<div class="d">${d}</div>` : ""}</div>`;
+    const TB = {"Очікує підтвердження": "b-new", "Підтверджено": "b-in", "Не прийшов": "b-er", "Вступила": "b-ok", "Не продовжила": "b-mute", "Нова": "b-new", "Прийнято": "b-ok", "Відхилено": "b-er"};
+    const bd = t => `<span class="badge ${TB[t] || (String(t).startsWith("Відвідує") ? "b-wr" : "b-mute")}">${esc(t)}</span>`;
+    const tabs = [["act", `⏳ Потребує дії · ${D.action.length}`], ["trials", `🆕 Ознайомчі · ${D.trials.length}`], ["singles", `➕ Разові · ${D.singles.length}`], ["apps", `📝 Заяви · ${D.apps.length}`]];
+    let [y, mo] = (LN.month || "").split("-").map(Number);
+    const mShift = k => { const d = new Date(y, mo - 1 + k, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
+    let list = "";
+    const find = (type, ref) => type === "app" ? D.apps.find(a => a.no === ref) : D.trials.find(t => t.id === ref) || D.singles.find(t => t.id === ref);
+    if (LN.tab === "act") {
+      list = D.action.length ? D.action.map(a => `<button class="row ${LN.sel && LN.sel.ref === a.ref ? "on" : ""}" data-sel="${a.type}|${esc(a.ref)}|${a.rid}"><div class="t">${a.icon} ${esc(a.text)}</div></button>`).join("") : `<div class="empty"><b>✅</b>Нічого не чекає</div>`;
+    } else if (LN.tab === "trials") {
+      const sts = [...new Set(D.trials.map(t => t.status.startsWith("Відвідує") ? "Відвідує до заяви" : t.status))];
+      const l = D.trials.filter(byG).filter(t => !LN.st || (LN.st === "Відвідує до заяви" ? t.status.startsWith("Відвідує") : t.status === LN.st));
+      list = `<div class="chips" style="padding:0 0 8px"><button class="chip ${!LN.st ? "on" : ""}" data-st="">Усі</button>${sts.map(x => `<button class="chip ${LN.st === x ? "on" : ""}" data-st="${esc(x)}">${esc(x)}</button>`).join("")}</div>`
+        + (l.map(t => `<button class="row ${LN.sel && LN.sel.ref === t.id ? "on" : ""}" data-sel="trial|${esc(t.id)}|${t.rid}"><div class="t"><b>${esc(t.name)}</b>, ${esc(t.year)}<span class="r">${bd(t.status)}</span></div><div class="s">${esc(t.id)} · ${esc(t.date)} · ${esc(t.group)} · ${esc(t.coach || "—")}${t.left !== null ? ` · лишилось ${t.left} дн.` : ""}</div></button>`).join("") || `<div class="muted">Нікого</div>`);
+    } else if (LN.tab === "singles") {
+      list = D.singles.filter(byG).map(x => `<button class="row ${LN.sel && LN.sel.ref === x.id ? "on" : ""}" data-sel="single|${esc(x.id)}|0"><div class="t"><b>${esc(x.name)}</b>, ${esc(x.year)}<span class="r">${bd(x.status)}</span></div><div class="s">${esc(x.id)} · ${esc(x.group)} · разів ${x.n} · востаннє ${esc(x.last || "—")}</div></button>`).join("") || `<div class="muted">Нікого</div>`;
+    } else {
+      list = D.apps.map(a => `<button class="row ${LN.sel && LN.sel.ref === a.no ? "on" : ""}" data-sel="app|${esc(a.no)}|${a.rid}"><div class="t"><b>${esc(a.no)}</b> ${esc(a.name)}<span class="r">${bd(a.status)}</span></div><div class="s">${esc(a.kind)} · подано ${esc(a.ts)}${a.decided ? " · рішення " + esc(a.decided) : ""}${a.waiting_id ? " · чекає ID" : ""}</div></button>`).join("") || `<div class="muted">Заяв немає</div>`;
+    }
+    let det = `<div class="empty"><b>🆕</b>Оберіть дитину чи заяву</div>`;
+    if (LN.sel) {
+      const x = find(LN.sel.type, LN.sel.ref);
+      if (x) {
+        const rows = LN.sel.type === "app" ? [["Номер", esc(x.no)], ["Хто", esc(x.name) + " · " + esc(x.kind)], ["Статус", bd(x.status) + (x.reason ? " — " + esc(x.reason) : "")], ["Подано", esc(x.ts)], ["Рішення", esc(x.decided || "—")], ["Телефон", tel(x.phone)], ["ID члена", esc(x.member || "—")]]
+          : LN.sel.type === "single" ? [["ID", esc(x.id)], ["Рік", esc(x.year)], ["Група", esc(x.group)], ["Статус", bd(x.status)], ["Хто привів", esc(x.who || "—")], ["Телефон", tel(x.phone)], ["Відвідувань", x.n + " · перше " + esc(x.first || "—") + " · останнє " + esc(x.last || "—")], ["Ознайомче", esc(x.trial || "—")], ["ID вихованця", esc(x.child || "—")]]
+          : [["ID", esc(x.id)], ["Рік", esc(x.year)], ["Група / тренер", esc(x.group) + " · " + esc(x.coach || "—")], ["Ознайомче", esc(x.date) + " · запис: " + esc(x.via)], ["Статус", bd(x.status) + (x.left !== null ? ` · лишилось ${x.left} дн. з 30` : "")], ["Хто привів", esc(x.who || "—")], ["Телефон", tel(x.phone)], ["Відвідування", esc(x.visits.join(", ") || "—")], ["Разові / вихованець", esc((x.single || "—") + " / " + (x.child || "—"))], ["Примітка", esc(x.note || "—")]];
+        const C = LN.card;
+        det = `<h2>${esc(x.name)}</h2><dl class="meta">${rows.map(r => `<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join("")}</dl>`
+          + (LN.sel.rid ? (C && C.loading ? `<div class="muted">Завантажую картку…</div>` : C && C.buttons ? `<h3>Дії · ${esc(C.id)}</h3><div class="actions">${C.buttons.map(r => r.map(b => `<button class="btn ${/^(✅|📋)/.test(b.text) ? "ok" : /^❌/.test(b.text) ? "er" : ""}" data-pr="${esc(b.data)}" data-pl="${esc(b.text)}">${esc(b.text)}</button>`).join("")).join("")}</div><div class="actions"><button class="btn" data-open="${LN.sel.rid}">📥 Відкрити в Скриньці</button></div>` : "")
+            : `<div class="muted small" style="margin-top:8px">${LN.sel.type === "app" ? "Рішення вже ухвалено або картки немає." : "Дій тут немає — статус змінюється тренером у «Відвідуванні» або в аркуші «Пробні» / «Разові»."}</div>`);
+      }
+    }
+    c.innerHTML = `<div class="toolbar"><button class="btn sm" data-m="-1">◀️</button><b>${esc(D.title)}</b><button class="btn sm" data-m="1">▶️</button>
+        <select id="ng"><option value="">Усі групи</option>${D.groups.map(g => `<option ${g === G ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>
+        <span class="sp" style="flex:1"></span><span class="muted small">Оновлено о ${esc(D.updated)}</span><button class="chip" data-re="1">🔄 Оновити</button></div>
+      <div class="grid g5" style="grid-template-columns:repeat(5,minmax(0,1fr))">${kpi("Ознайомчих у місяці", F.signed, F.noshow ? "не прийшли " + F.noshow : "")}${kpi("Прийшли", F.came, "")}${kpi("Ходять до заяви", F.pre, "зараз")}${kpi("Подали заяву", F.applied, "на дитину")}${kpi("Зараховано", F.accepted, F.conv !== null ? `з тих, хто прийшов — ${F.conv} %` : "")}</div>
+      <div class="toolbar" style="margin-top:12px"><div class="seg">${tabs.map(t => `<button class="${LN.tab === t[0] ? "on" : ""}" data-tab="${t[0]}">${t[1]}</button>`).join("")}</div></div>
+      <div class="grid" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:start"><div class="card">${list}</div><div class="card">${det}</div></div>
+      <div class="muted small" style="margin-top:8px">Те, що триває (очікують, ходять до заяви, заяви на розгляді), — завжди; завершене — за обраний місяць.</div>`;
+    c.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { LN.month = mShift(+b.dataset.m); LN.data = null; LN.sel = null; render(); });
+    c.querySelector("[data-re]").onclick = () => { LN.loading = false; LN.data = null; lnLoad(true); render(); };
+    c.querySelector("#ng").onchange = e => { LN.grp = e.target.value; render(); };
+    c.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { LN.tab = b.dataset.tab; LN.sel = null; LN.st = ""; render(); });
+    c.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { LN.st = b.dataset.st; render(); });
+    c.querySelectorAll("[data-sel]").forEach(b => b.onclick = () => {
+      const [type, ref, rid] = b.dataset.sel.split("|");
+      LN.sel = {type, ref, rid: +rid}; LN.card = null;
+      if (+rid) lnCard(+rid); else render();
+    });
+    c.querySelectorAll("[data-open]").forEach(b => b.onclick = () => go("inbox", +b.dataset.open));
+    c.querySelectorAll("[data-pr]").forEach(b => b.onclick = async () => {
+      const rid = LN.sel.rid; b.disabled = true;
+      const r = await call("press", {rid, data: b.dataset.pr, label: b.dataset.pl});
+      if (!r) { b.disabled = false; return; }
+      const after = () => { LN.data = null; LN.card = null; lnLoad(true); };
+      if (r.note || !r.step) toast(r.note || "✅ Виконано.");
+      if (r.step) stepModal({id: (LN.card && LN.card.id) || "", rid}, r.step, after); else after();
+    });
+  };
 }
 /* ═══════════════════════════ LIVE: 🛠 Технічне (2.105.0) — лише адміністратор ═══════════════════════════
    Плитки стану (як /tech), журнал помилок, команди з того самого переліку, що /admin: перевірки — одразу, дії й команди з
