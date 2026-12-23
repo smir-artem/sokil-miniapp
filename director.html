@@ -929,6 +929,37 @@ async function archModal(x, done) {
       };
     });
 }
+/* 2.103.0: 📨 переслати звернення працівнику — пов'язані (тренери дитини) першими, будь-хто — пошуком, коментар */
+async function fwdModal(x, done) {
+  const p = await call("fwd_cands", {rid: x.rid});
+  if (!p) return;
+  let pick = null;
+  modal(`<h3>📨 Переслати ${esc(x.id)} — кому?</h3>
+    ${p.related.length ? `<div class="muted small">Пов'язані зі зверненням</div><div class="chips" style="padding:6px 0">${p.related.map(r => `<button class="chip" data-tg="${r.tg}" data-nm="${esc(r.name)}">${esc(r.name)} — ${esc(r.why)}</button>`).join("")}</div>` : `<div class="muted small">Пов'язаних тренерів не знайдено — знайдіть за прізвищем.</div>`}
+    <div class="muted small" style="margin-top:6px">Інші працівники</div><input id="fq" placeholder="🔍 Прізвище">
+    <div class="chips" id="fl" style="padding:6px 0"></div>
+    <div id="fto" class="muted small" style="margin:6px 0">Оберіть отримувача</div>
+    <textarea id="fn" placeholder="Коментар (необов'язково) — отримувач побачить «💬 Коментар директора»"></textarea>
+    <div class="actions"><button class="btn p" id="ok" disabled>📨 Переслати</button><button class="btn" id="no">Скасувати</button></div>`,
+    (m, close) => {
+      const sel = b => { pick = +b.dataset.tg; m.querySelectorAll("[data-tg]").forEach(z => z.classList.toggle("on", z === b)); m.querySelector("#fto").innerHTML = `Кому: <b>${esc(b.dataset.nm)}</b>`; m.querySelector("#ok").disabled = false; };
+      const bindc = () => m.querySelectorAll("[data-tg]").forEach(b => b.onclick = () => sel(b));
+      m.querySelector("#fq").oninput = e => {
+        const q = e.target.value.trim().toLowerCase();
+        m.querySelector("#fl").innerHTML = q.length < 2 ? "" : p.all.filter(r => r.name.toLowerCase().includes(q)).slice(0, 12)
+          .map(r => `<button class="chip" data-tg="${r.tg}" data-nm="${esc(r.name)}">${esc(r.name)} — ${esc(r.pos)}</button>`).join("") || `<span class="muted small">Нікого (лише працівники з Telegram)</span>`;
+        bindc();
+      };
+      bindc();
+      m.querySelector("#no").onclick = close;
+      m.querySelector("#ok").onclick = async e => {
+        if (!pick) return;
+        e.target.disabled = true;
+        const r = await call("fwd_send", {rid: x.rid, tg: pick, note: m.querySelector("#fn").value.trim()});
+        if (r) { close(); toast(r.note); done(r); } else e.target.disabled = false;
+      };
+    });
+}
 /* 2.101.0: наступний крок кнопки картки (вибір чи питання) — вікном тут, не в Telegram */
 function stepModal(x, step, done) {
   modal(`<h3>${esc(x.id)} · наступний крок</h3>
@@ -1243,11 +1274,12 @@ if (LIVE) {
         + (x.fs ? `<button class="btn" data-fs="1">🤝 Фінансова підтримка</button>` : "")  // 2.65.0: вікном тут, не в чаті
         + (x.can_split ? `<button class="btn" data-split="1">✂️ Виділити в окреме</button>` : "")  // 2.74.0
         + (x.merge && x.merge.length ? `<button class="btn" data-merge="1">🔗 Об'єднати</button>` : "")  // 2.83.1
+        + (x.fwd ? `<button class="btn" data-fwd="1">📨 Переслати</button>` : "")  // 2.103.0
         + (x.fs ? `<button class="btn" data-arch="1">🗄 В архів на Диску</button>` : "");  // 2.101.0
       const acts = own + x.buttons.map(r => r.map(b => `<button class="btn ${/^(✅|📋)/.test(b.text) ? "ok" : /^❌/.test(b.text) ? "er" : ""}" data-press="${esc(b.data)}" data-label="${esc(b.text)}">${esc(b.text)}</button>`).join("")).join("");
       det = `<div class="dhead"><div style="font-size:30px">${x.icon}</div><div><div class="ttl">${esc(x.title)}</div><div class="yline"></div></div></div>
         <dl class="meta"><dt>Картка</dt><dd>${x.id} · ${esc(x.label)}</dd><dt>Від кого</dt><dd>${esc(x.from)}</dd><dt>Надійшло</dt><dd>${x.when}</dd>
-        ${x.due ? `<dt>Строк</dt><dd>${esc(x.due)}${x.ext ? ` (продовжено: ${x.ext})` : ""}</dd>` : ""}<dt>Статус</dt><dd>${badge(x.status)}${x.decision ? " — " + esc(x.decision) : ""}</dd>${x.archive ? `<dt>Архів</dt><dd>🗄 ${esc(x.archive.ts)} · ${esc(x.archive.folder)}</dd>` : ""}</dl>
+        ${x.due ? `<dt>Строк</dt><dd>${esc(x.due)}${x.ext ? ` (продовжено: ${x.ext})` : ""}</dd>` : ""}<dt>Статус</dt><dd>${badge(x.status)}${x.decision ? " — " + esc(x.decision) : ""}</dd>${x.archive ? `<dt>Архів</dt><dd>🗄 ${esc(x.archive.ts)} · ${esc(x.archive.folder)}</dd>` : ""}${x.fwd && x.fwd.length ? `<dt>Переслано</dt><dd>${x.fwd.map(esc).join("<br>")}</dd>` : ""}</dl>
         <div class="body">${esc(x.text)}</div>${liveFiles(x.files, x.fs)}
         <div class="actions">${acts || `<span class="muted small">Дій немає — картку закрито.</span>`}</div>
         ${x.buttons.some(r => r.some(b => !b.data.startsWith("ib:"))) ? `<div class="muted small" style="margin-top:6px">Дії виконуються так само, як у Telegram (слід лишається і в чаті з Сокіл Цифровий); наступні кроки — вікном тут.</div>` : ""}
@@ -1283,6 +1315,7 @@ if (LIVE) {
       c.querySelectorAll("[data-split]").forEach(b => b.onclick = () => splitModal(x, r => { L.items = null; L.cardFor = null; go("inbox", r.new_rid); }));
       c.querySelectorAll("[data-merge]").forEach(b => b.onclick = () => mergeModal(x, r => { L.items = null; L.cardFor = null; go("inbox", r.new_rid); }));
       c.querySelectorAll("[data-arch]").forEach(b => b.onclick = () => archModal(x, r => { if (r.card) L.card = r.card; render(); }));
+      c.querySelectorAll("[data-fwd]").forEach(b => b.onclick = () => fwdModal(x, r => { if (r.card) L.card = r.card; render(); }));
       const save = async (b, idx, target, cid) => {  // 2.74.0
         b.disabled = true;
         const r = await call("sup_save", {rid: x.rid, idx, target, cid: cid || ""});
