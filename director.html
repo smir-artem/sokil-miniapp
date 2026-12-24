@@ -434,7 +434,7 @@ let counts = function () {
   return {inbox: open.length, late: inbox.filter(c => c.status === "late").length, appeals: appeals.filter(a => a.status === "new").length,
           newcomers: trials.filter(t => t.st === "Очікує підтвердження").length};
 };
-// 2.114.0: «⚽ Мої команди» — той самий окремий екран, що в Telegram; підпис Telegram передаємо далі, «Назад» — сюди
+// 2.114.0: окремий застосунок «Мої команди» (з 2.115.0 — кнопка «📱 Застосунок» у розділі); підпис Telegram передаємо далі, «Назад» — сюди
 function openTeams() {
   const tg = window.Telegram && Telegram.WebApp;
   if (!LIVE || !tg || !tg.initData) return toast("«Мої команди» відкриваються з робочого столу в Telegram");
@@ -451,9 +451,9 @@ function renderNav() {
     return `<button data-sec="${id}" class="${st.sec === id ? "on" : ""}"><span class="ic">${ic}</span>${t}${n}</button>`;
   }).join("");
   // 2.57.0: пункт меню — розділ з початку (без відкритої картки); вкладки й пошук лишаються
-  $("#nav").querySelectorAll("button").forEach(b => b.onclick = () => { if (b.dataset.sec === "teams") return openTeams(); st.sel[b.dataset.sec] = null; go(b.dataset.sec); });
+  $("#nav").querySelectorAll("button").forEach(b => b.onclick = () => { st.sel[b.dataset.sec] = null; go(b.dataset.sec); });
 }
-const LIVE_SECS = ["home", "inbox", "members", "finance", "groups", "occupancy", "tech", "newcomers", "reports", "absence", "mail", "settings"];  // справжні дані (2.102.1: + 🏟 Зайнятість)
+const LIVE_SECS = ["home", "inbox", "members", "finance", "groups", "occupancy", "tech", "newcomers", "reports", "absence", "mail", "teams", "settings"];  // справжні дані (2.102.1: + 🏟 Зайнятість)
 function go(sec, sel) { st.sec = sec; if (sel !== undefined) st.sel[sec] = sel; render(); }
 function render() {
   renderNav();
@@ -467,7 +467,7 @@ function render() {
   (VIEWS[st.sec] || (() => c.innerHTML = ""))(c);
   const nl = c.querySelector(".pane.list"); if (nl && keep) nl.scrollTop = keep;
   if (LIVE && !LIVE_SECS.includes(st.sec))  // 2.33.0: решта розділів — поки демо (2.56.0: 📋 Склад ГО — справжні)
-    c.insertAdjacentHTML("afterbegin", `<div class="card" style="border-left:4px solid #FFEC02;margin-bottom:12px;grid-column:1/-1">🧪 <b>Демо-дані.</b> Цей розділ підключимо до справжніх даних згодом. Справжні дані зараз — у «🏠 Головна», «📥 Скринька», «📋 Склад ГО», «👥 Персонал», «💰 Фінанси», «🏟 Зайнятість», «🛠 Технічне», «🆕 Новенькі», «📅 Відсутності», «📣 Розсилка», «📊 Звіти» і «🔔 Налаштування».</div>`);
+    c.insertAdjacentHTML("afterbegin", `<div class="card" style="border-left:4px solid #FFEC02;margin-bottom:12px;grid-column:1/-1">🧪 <b>Демо-дані.</b> Цей розділ підключимо до справжніх даних згодом. Справжні дані зараз — у «🏠 Головна», «📥 Скринька», «📋 Склад ГО», «👥 Персонал», «💰 Фінанси», «🏟 Зайнятість», «🛠 Технічне», «🆕 Новенькі», «📅 Відсутності», «📣 Розсилка», «⚽ Мої команди», «📊 Звіти» і «🔔 Налаштування».</div>`);
   setHash();
 }
 function split(c, listHtml, detailHtml, hasSel) {
@@ -2323,6 +2323,208 @@ if (LIVE) {
         maSend(tab, `Надіслати працівникам (${f.n} ос.)?`, () => call("mail", {act: "staff_send", who: f.who, people: f.people, kind: f.kind, text: f.text}));
       }
     };
+  };
+}
+/* ═══════════════════════════ LIVE: ⚽ Мої команди (2.115.0) ═══════════════════════════
+   Ті самі дані й дії, що в застосунку «Мої команди» (teams/api/…), розкладені під комп'ютер. Тренери — у застосунку. */
+const TM = {data: null, loading: {}, comps: {}, imp: null, game: 0, team: 0, comp: 0, filter: 0, pick: {}};
+async function tmCall(m, body) {
+  const tg = window.Telegram && Telegram.WebApp;
+  try {
+    const r = await fetch("teams/api/" + m, {method: "POST", headers: {"Content-Type": "application/json", "X-Init-Data": (tg && tg.initData) || ""},
+                                             body: JSON.stringify(body || {})});
+    const j = await r.json().catch(() => ({error: "Немає відповіді від Сокіл Цифровий"}));
+    if (!r.ok || j.error) { toast("⚠️ " + (j.error || ("Помилка " + r.status))); return null; }
+    return j;
+  } catch (e) { toast("⚠️ Немає зв'язку з Сокіл Цифровий"); return null; }
+}
+async function tmLoad(key, method, body, save) {
+  if (TM.loading[key]) return; TM.loading[key] = true;
+  const r = await tmCall(method, body); TM.loading[key] = false;
+  save(r || {failed: true});
+  if (st.sec === "teams") render();
+}
+async function tmDo(method, body, done) {
+  if (TM.busy) return; TM.busy = true;
+  const r = await tmCall(method, body); TM.busy = false;
+  if (!r) return;
+  TM.data = null; TM.comps = {}; TM.imp = null;
+  done && done(r);
+  render();
+}
+const tmDay = d => d.slice(8, 10) + "." + d.slice(5, 7);
+const tmWhen = m => ["Нд", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"][new Date(m.day + "T12:00:00").getDay()] + " " + tmDay(m.day) + " " + m.kick;
+const TM_IN = "font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px;min-width:0;box-sizing:border-box";
+function tmCompForm() {
+  const D = TM.data;
+  const f = (l, id, val, type) => `<label class="muted small" style="display:block;margin-top:8px">${l}<input id="${id}" type="${type || "text"}" value="${esc(val)}" style="${TM_IN};width:100%;display:block"></label>`;
+  const sel = (l, id, opts) => `<label class="muted small" style="display:block;margin-top:8px">${l}<select id="${id}" style="${TM_IN};width:100%;display:block">${opts}</select></label>`;
+  const o = (v, t) => `<option value="${esc(v)}">${esc(t)}</option>`;
+  modal(`<h3>➕ Нове змагання</h3>${f("Назва", "tc_name", "")}
+    ${sel("Формат", "tc_fmt", Object.entries(D.formats).map(x => o(x[0], x[1])).join(""))}
+    ${sel("Наша команда", "tc_team", o("", "— поки без команди —") + D.teams.map(t => o(t.id, t.name)).join(""))}
+    ${f("Організатор", "tc_org", "")}${f("Вік", "tc_age", "")}${f("Сезон", "tc_season", D.season)}
+    ${sel("Формат гри", "tc_size", o("", "—") + D.sizes.map(z => o(z, z)).join(""))}
+    ${f("Таймів", "tc_periods", 2, "number")}${f("Тайм, хв", "tc_plen", 25, "number")}${f("Перерва, хв", "tc_brk", 5, "number")}${f("Розминка, хв", "tc_warm", 15, "number")}
+    ${sel("Де грають", "tc_place", o("mix", "Вдома й на виїзді") + o("away", "Усі на виїзді"))}
+    ${sel("Зворотні заміни", "tc_rev", o("1", "дозволені (діти)") + o("0", "заборонені"))}
+    <div class="actions" style="margin-top:14px"><button class="btn p" data-ok="1">Зберегти</button><button class="btn" data-no="1">Скасувати</button></div>`, (m, close) => {
+    const v = id => m.querySelector("#tc_" + id).value;
+    m.querySelector("[data-no]").onclick = close;
+    m.querySelector("[data-ok]").onclick = () => tmDo("comp_save", {id: 0, team_id: +v("team") || null, name: v("name"), fmt: v("fmt"), org: v("org"), age: v("age"),
+      season: v("season"), size: v("size"), periods: v("periods"), plen: v("plen"), brk: v("brk"), warm: v("warm"), place: v("place"), rev_subs: v("rev")},
+      r => { TM.comp = r.id; close(); toast("✅ Змагання створено"); });
+  }, true);
+}
+function tmResultsForm(C) {
+  const names = [...C.participants.map(p => p.name)];
+  const row = i => `<div style="display:flex;gap:6px;margin-top:6px;align-items:center">
+    <input list="tm_names" data-h="${i}" placeholder="Господарі" style="${TM_IN};flex:1">
+    <input data-hg="${i}" type="number" min="0" style="${TM_IN};width:58px"><b>:</b><input data-ag="${i}" type="number" min="0" style="${TM_IN};width:58px">
+    <input list="tm_names" data-a="${i}" placeholder="Гості" style="${TM_IN};flex:1"></div>`;
+  modal(`<h3>✍️ Результати туру суперників</h3><datalist id="tm_names">${names.map(n => `<option value="${esc(n)}">`).join("")}</datalist>
+    <div style="display:flex;gap:8px"><input id="tr_tour" placeholder="Тур" style="${TM_IN};width:90px"><input id="tr_day" type="date" style="${TM_IN}"></div>
+    ${[0, 1, 2, 3, 4, 5].map(row).join("")}
+    <div class="actions" style="margin-top:14px"><button class="btn p" data-ok="1">Зберегти</button><button class="btn" data-no="1">Скасувати</button></div>`, (m, close) => {
+    const v = s => m.querySelector(s).value.trim();
+    m.querySelector("[data-no]").onclick = close;
+    m.querySelector("[data-ok]").onclick = () => {
+      const rows = [0, 1, 2, 3, 4, 5].map(i => ({home: v(`[data-h="${i}"]`), away: v(`[data-a="${i}"]`), hg: v(`[data-hg="${i}"]`), ag: v(`[data-ag="${i}"]`)}))
+        .filter(r => r.home || r.away);
+      if (!rows.length || rows.some(r => !r.home || !r.away || r.hg === "" || r.ag === "")) return toast("Заповніть у рядку обидві команди й рахунок");
+      tmDo("tour_results", {comp_id: C.comp.id, tour: v("#tr_tour"), day: v("#tr_day"), rows}, r => { close(); toast("✅ Внесено матчів: " + r.saved); });
+    };
+  }, true);
+}
+function tmPartsForm(C) {
+  modal(`<h3>👥 Учасники (суперники)</h3><div class="muted small">Кожна команда з нового рядка. Команду, яка вже має ігри, прибрати не можна.</div>
+    <textarea id="tp" rows="12" style="${TM_IN};width:100%">${esc(C.participants.map(p => p.name).join("\n"))}</textarea>
+    <div class="actions" style="margin-top:14px"><button class="btn p" data-ok="1">Зберегти</button><button class="btn" data-no="1">Скасувати</button></div>`, (m, close) => {
+    m.querySelector("[data-no]").onclick = close;
+    m.querySelector("[data-ok]").onclick = () => tmDo("participants_set", {comp_id: C.comp.id, names: m.querySelector("#tp").value.split("\n")},
+      () => { close(); toast("✅ Учасників збережено"); });
+  }, true);
+}
+function tmGames(D) {
+  const teamsF = [{id: 0, name: "Усі команди"}, ...D.teams];
+  const today = new Date().toLocaleDateString("sv");
+  const list = D.games.filter(g => !TM.filter || g.team_id === TM.filter);
+  const order = [...list.filter(g => g.day >= today), ...list.filter(g => g.day < today).reverse()];  // спершу найближчі, далі зіграні
+  const g = order.find(x => x.id === TM.game) || order[0];
+  const score = x => x.status === "played" ? x.hg + ":" + x.ag : "—";
+  const rows = order.map(x => `<button class="row ${g && x.id === g.id ? "sel" : ""}" data-game="${x.id}" style="display:flex;gap:12px;align-items:center">
+    <span style="width:110px;flex:none">${tmWhen(x)}</span><span style="flex:1;min-width:0"><div class="t"><b>${esc(x.home)} – ${esc(x.away)}</b></div><div class="s">${esc(x.comp)}</div></span>
+    <span class="s">${x.ha === "a" ? "виїзд" : "вдома"}${x.bus ? " · автобус" : ""}</span><b style="width:44px;text-align:right">${score(x)}</b></button>`).join("");
+  let card = `<div class="muted">Ігор поки немає.</div>`;
+  if (g) {
+    const gf = g.status === "played" ? (g.ha === "h" ? g.hg : g.ag) : "", ga = g.status === "played" ? (g.ha === "h" ? g.ag : g.hg) : "";
+    const can = g.started && !g.proto_at && g.status !== "cancel";
+    card = `<h3>${esc(g.home)} – ${esc(g.away)}</h3><div class="muted small">${esc(g.comp)} · ${tmWhen(g)}${g.ha === "a" && g.addr ? " · " + esc(g.addr) : ""}</div>
+      <div class="small" style="margin-top:10px">Команда: ${esc(g.team)}<br>Тренер: ${esc(g.coach || "—")}<br>Склад: ${g.squad ? g.squad + (g.entry ? " з " + g.entry : "") : "ще не внесено"}</div>
+      ${can ? `<div style="display:flex;gap:10px;align-items:center;margin:14px 0"><span class="small">Наші</span><input id="tm_gf" type="number" min="0" value="${gf}" style="${TM_IN};width:70px"><b>:</b><input id="tm_ga" type="number" min="0" value="${ga}" style="${TM_IN};width:70px"><span class="small">суперник</span></div>
+        <button class="btn p" data-score="${g.id}">Зберегти рахунок</button><div class="muted small" style="margin-top:8px">Голи, картки й заміни — протокол у застосунку.</div>`
+      : `<div style="font-size:30px;font-weight:900;margin:12px 0">${score(g)}</div><div class="muted small">${g.proto_at ? "Протокол внесено — виправлення в застосунку." : "Рахунок — після початку гри."}</div>`}`;
+  }
+  return `<div class="actions" style="margin:12px 0;flex-wrap:wrap">${teamsF.map(t => `<button class="btn sm ${TM.filter === t.id ? "p" : ""}" data-filter="${t.id}">${esc(t.name)}</button>`).join("")}</div>
+    <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start"><div class="card" style="flex:999 1 480px;min-width:0;padding:4px 0">${rows || `<div class="muted" style="padding:12px">Ігор поки немає.</div>`}</div>
+      <div class="card" style="flex:1 1 280px;min-width:0">${card}</div></div>`;
+}
+function tmImport() {
+  const I = TM.imp;
+  if (!I) { tmLoad("imp", "import_list", {}, r => TM.imp = r); return ""; }
+  if (I.failed) return `<div class="card" style="margin-top:12px">⚠️ Аркуш «Результати суперників» не прочитано. <button class="btn sm" data-reimp="1">🔄 Ще раз</button></div>`;
+  if (!I.items.length) return `<div class="muted small" style="margin-top:10px">В аркуші «Результати суперників» нових рядків немає. <button class="btn sm" data-reimp="1">🔄 Перевірити</button></div>`;
+  const ready = [];
+  const rows = I.items.map(x => {
+    const p = TM.pick[x.row] || {};
+    const fixed = x.unknown.length && x.unknown.every(s => p[s]) && x.problem.startsWith("Немає серед учасників");
+    const ok = !x.problem || fixed;
+    if (ok) ready.push(x);
+    const chooser = s => `<select data-pick="${x.row}" data-side="${s}" style="${TM_IN};margin:4px 8px 0 0"><option value="">Хто це: «${esc(x[s])}»?</option>
+      <option value="+" ${p[s] === "+" ? "selected" : ""}>➕ новий учасник «${esc(x[s])}»</option>${x.names.map(n => `<option ${p[s] === n ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
+    return `<div style="padding:8px 0;border-bottom:1px solid var(--line)">${ok ? "✅" : "⚠️"} <b>${esc(x.home)} ${esc(x.hg)}:${esc(x.ag)} ${esc(x.away)}</b>
+      <span class="muted small"> · ${esc(x.comp)}${x.tour ? " · тур " + esc(x.tour) : ""}</span>
+      ${ok ? "" : `<div class="small">${esc(x.problem)}</div>`}
+      ${x.unknown.length && x.problem.startsWith("Немає серед учасників") ? x.unknown.map(chooser).join("") : ""}
+      <button class="btn sm" data-reject="${x.row}">Відхилити</button></div>`;
+  }).join("");
+  I.ready = ready;
+  return `<div class="card" style="margin-top:12px;border-color:var(--y)"><div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center">
+    <div><b>Нові результати: ${I.items.length}</b><div class="muted small">З аркуша «Результати суперників» — перевірте перед прийняттям</div></div>
+    <button class="btn p" data-accept="1" ${ready.length ? "" : "disabled style=\"opacity:.5\""}>Прийняти ${ready.length}</button></div>${rows}</div>`;
+}
+function tmComps(D) {
+  const list = D.comps.filter(c => c.status === "active");
+  const cid = list.some(c => c.id === TM.comp) ? TM.comp : (list[0] || {}).id;
+  const chips = `<div class="actions" style="margin:12px 0 0;flex-wrap:wrap">${list.map(c => `<button class="btn sm ${c.id === cid ? "p" : ""}" data-comp="${c.id}">${esc(c.name)}</button>`).join("")}<button class="btn sm" data-newcomp="1" style="border-style:dashed">➕ Нове змагання</button></div>`;
+  let body = `<div class="muted" style="margin-top:12px">Поточних змагань немає.</div>`;
+  if (cid) {
+    const C = TM.comps[cid];
+    if (!C) { tmLoad("comp" + cid, "comp_get", {id: cid}, r => TM.comps[cid] = r); body = `<div class="muted" style="margin-top:12px">⏳</div>`; }
+    else if (C.failed) body = `<div class="muted" style="margin-top:12px">⚠️ Не вдалося завантажити. <button class="btn sm" data-recomp="${cid}">🔄 Ще раз</button></div>`;
+    else {
+      const table = C.table.map((x, i) => `<tr style="${x.ours ? "font-weight:800" : ""}"><td>${i + 1}</td><td>${x.ours ? "⭐ " : ""}${esc(x.name)}</td><td>${x.p}</td><td>${x.w}</td><td>${x.d}</td><td>${x.l}</td><td>${x.gf}–${x.ga}</td><td><b>${x.pts}</b></td></tr>`).join("");
+      const tours = {};
+      C.matches.filter(m => m.status !== "cancel").forEach(m => (tours[m.tour || tmDay(m.day)] = tours[m.tour || tmDay(m.day)] || []).push(m));
+      const games = Object.keys(tours).reverse().map(t => `<div class="muted small" style="margin:10px 0 4px;font-weight:700">${/^\d+$/.test(t) ? "Тур " + t : esc(t)}</div>` +
+        tours[t].map(m => `<div class="small" style="${m.ha ? "font-weight:800" : ""}">${esc(m.home)} ${m.status === "played" ? m.hg + ":" + m.ag : "–"} ${esc(m.away)} <span class="muted">${tmDay(m.day)}</span></div>`).join("")).join("");
+      body = `<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;margin-top:12px">
+        <div class="card" style="flex:999 1 500px;min-width:0;overflow-x:auto"><table><thead><tr><th>№</th><th>Команда</th><th>І</th><th>В</th><th>Н</th><th>П</th><th>М’ячі</th><th>О</th></tr></thead><tbody>${table || `<tr><td colspan="8" class="muted">Ще немає учасників</td></tr>`}</tbody></table></div>
+        <div class="card" style="flex:1 1 280px;min-width:0"><div class="actions" style="margin:0;flex-wrap:wrap"><button class="btn sm" data-results="${cid}">✍️ Внести результати</button><button class="btn sm" data-parts="${cid}">👥 Учасники</button></div>
+          ${games || `<div class="muted small" style="margin-top:10px">Ігор ще немає.</div>`}</div></div>`;
+    }
+  }
+  return chips + tmImport() + body;
+}
+function tmTeams(D) {
+  const t = D.teams.find(x => x.id === TM.team) || D.teams[0];
+  if (!t) return `<div class="muted" style="margin-top:12px">Команд ще немає — створіть у застосунку.</div>`;
+  const next = D.games.filter(g => g.team_id === t.id && g.status === "plan").slice(0, 5);
+  return `<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;margin-top:12px">
+    <div class="card" style="flex:1 1 260px;min-width:0;padding:4px 0">${D.teams.map(x => `<button class="row ${x.id === t.id ? "sel" : ""}" data-team="${x.id}"><div class="t"><b>${esc(x.name)}</b></div><div class="s">${esc(x.coach || "без тренера")} · дітей: ${x.kids.length}</div></button>`).join("")}</div>
+    <div class="card" style="flex:999 1 420px;min-width:0"><h3>${esc(t.name)}</h3><div class="muted small">${esc(t.coach || "без тренера")} · тільки перегляд</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));column-gap:20px;margin-top:10px">${t.kids.map(k => `<div class="small" style="padding:7px 0;border-bottom:1px solid var(--line)">${esc(k)}</div>`).join("")}</div>
+      ${next.length ? `<div class="muted small" style="margin:14px 0 4px;font-weight:700">Найближчі ігри</div>` + next.map(g => `<div class="small">${tmWhen(g)} · ${esc(g.home)} – ${esc(g.away)}</div>`).join("") : ""}</div></div>`;
+}
+if (!LIVE) VIEWS.teams = c => { c.innerHTML = `<div class="empty"><b>⚽</b>«Мої команди» працюють лише з робочого столу в Telegram.</div>`; };
+if (LIVE) {
+  VIEWS.teams = c => {
+    const D = TM.data;
+    if (!D) { c.innerHTML = `<div class="empty"><b>⏳</b>Відкриваю…</div>`; tmLoad("data", "desk", {}, r => TM.data = r); return; }
+    if (D.failed) { c.innerHTML = `<div class="empty"><b>⚠️</b>Не вдалося завантажити. <button class="btn sm" data-re="1">🔄 Ще раз</button></div>`; c.querySelector("[data-re]").onclick = () => { TM.data = null; render(); }; return; }
+    const tab = st.tab.teams || "g";
+    c.innerHTML = `<div class="toolbar"><div class="seg">${[["g", "Ігри"], ["c", "Змагання"], ["t", "Команди"]].map(t => `<button class="${tab === t[0] ? "on" : ""}" data-tab="${t[0]}">${t[1]}</button>`).join("")}</div>
+      <button class="btn sm" data-app="1">📱 Застосунок (склади, протоколи)</button><button class="btn sm" data-re="1">🔄 Оновити</button></div>
+      ${tab === "g" ? tmGames(D) : tab === "c" ? tmComps(D) : tmTeams(D)}`;
+    const all = (s, fn) => c.querySelectorAll(s).forEach(el => el.onclick = () => fn(el));
+    all("[data-tab]", el => { st.tab.teams = el.dataset.tab; render(); });
+    all("[data-app]", openTeams);
+    all("[data-re]", () => { TM.data = null; TM.comps = {}; TM.imp = null; render(); });
+    all("[data-filter]", el => { TM.filter = +el.dataset.filter; render(); });
+    all("[data-game]", el => { TM.game = +el.dataset.game; render(); });
+    all("[data-score]", el => {
+      const gf = c.querySelector("#tm_gf").value, ga = c.querySelector("#tm_ga").value;
+      if (gf === "" || ga === "") return toast("Введіть обидва числа");
+      TM.game = +el.dataset.score;
+      tmDo("score_save", {id: TM.game, gf, ga}, () => toast("✅ Рахунок збережено"));
+    });
+    all("[data-comp]", el => { TM.comp = +el.dataset.comp; render(); });
+    all("[data-newcomp]", tmCompForm);
+    all("[data-recomp]", el => { delete TM.comps[el.dataset.recomp]; render(); });
+    all("[data-results]", el => tmResultsForm(TM.comps[el.dataset.results]));
+    all("[data-parts]", el => tmPartsForm(TM.comps[el.dataset.parts]));
+    all("[data-team]", el => { TM.team = +el.dataset.team; render(); });
+    all("[data-reimp]", () => { TM.imp = null; render(); });
+    c.querySelectorAll("[data-pick]").forEach(el => el.onchange = () => { (TM.pick[el.dataset.pick] = TM.pick[el.dataset.pick] || {})[el.dataset.side] = el.value; render(); });
+    const imp = (items, act) => tmDo("import_apply", {act, items}, r => {
+      TM.pick = {}; toast((act === "accept" ? "✅ Прийнято: " : "Відхилено: ") + r.done + (r.skipped.length ? " · не вдалося: " + r.skipped.join("; ") : ""));
+    });
+    const item = x => {
+      const p = TM.pick[x.row] || {}, val = s => p[s] && p[s] !== "+" ? p[s] : "";
+      return {row: x.row, key: x.key, home: val("home"), away: val("away"), new: p.home === "+" || p.away === "+"};
+    };
+    all("[data-accept]", () => imp(TM.imp.ready.map(item), "accept"));
+    all("[data-reject]", el => { const x = TM.imp.items.find(v => v.row === +el.dataset.reject); if (confirm(`Відхилити «${x.home} – ${x.away}»?`)) imp([item(x)], "reject"); });
   };
 }
 /* ═══════════════════════════ LIVE: 📊 Звіти (2.109.0) ═══════════════════════════
