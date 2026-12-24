@@ -426,7 +426,7 @@ function setHash() { const s = st.sel[st.sec]; try { history.replaceState(null, 
 /* ═══════════════════════════ МЕНЮ ═══════════════════════════ */
 const SECTIONS = [
   ["home","🏠","Головна"], ["inbox","📥","Скринька"], ["appeals","📨","Звернення"], ["members","📋","Склад ГО"],
-  ["groups","👥","Персонал"], /* 2.62.0: замість «Групи й тренери» (групи — у «📋 Склад ГО») */ ["finance","💰","Фінанси"], ["occupancy","🏟","Зайнятість"], ["newcomers","🆕","Новенькі"],
+  ["groups","👥","Персонал"], /* 2.62.0: замість «Групи й тренери» (групи — у «📋 Склад ГО») */ ["finance","💰","Фінанси"], ["occupancy","🏟","Зайнятість"], ["newcomers","🆕","Новенькі"], ["absence","📅","Відсутності"],
   ["reports","📊","Звіти"], ["views","👁","Кабінети й демо"], ["tech","🛠","Технічне"], ["settings","🔔","Налаштування"],
 ];
 let counts = function () {
@@ -445,7 +445,7 @@ function renderNav() {
   // 2.57.0: пункт меню — розділ з початку (без відкритої картки); вкладки й пошук лишаються
   $("#nav").querySelectorAll("button").forEach(b => b.onclick = () => { st.sel[b.dataset.sec] = null; go(b.dataset.sec); });
 }
-const LIVE_SECS = ["home", "inbox", "members", "finance", "groups", "occupancy", "tech", "newcomers", "reports"];  // справжні дані (2.102.1: + 🏟 Зайнятість)
+const LIVE_SECS = ["home", "inbox", "members", "finance", "groups", "occupancy", "tech", "newcomers", "reports", "absence"];  // справжні дані (2.102.1: + 🏟 Зайнятість)
 function go(sec, sel) { st.sec = sec; if (sel !== undefined) st.sel[sec] = sel; render(); }
 function render() {
   renderNav();
@@ -459,7 +459,7 @@ function render() {
   (VIEWS[st.sec] || (() => c.innerHTML = ""))(c);
   const nl = c.querySelector(".pane.list"); if (nl && keep) nl.scrollTop = keep;
   if (LIVE && !LIVE_SECS.includes(st.sec))  // 2.33.0: решта розділів — поки демо (2.56.0: 📋 Склад ГО — справжні)
-    c.insertAdjacentHTML("afterbegin", `<div class="card" style="border-left:4px solid #FFEC02;margin-bottom:12px;grid-column:1/-1">🧪 <b>Демо-дані.</b> Цей розділ підключимо до справжніх даних згодом. Справжні дані зараз — у «🏠 Головна», «📥 Скринька», «📋 Склад ГО», «👥 Персонал», «💰 Фінанси», «🏟 Зайнятість», «🛠 Технічне», «🆕 Новенькі» і «📊 Звіти».</div>`);
+    c.insertAdjacentHTML("afterbegin", `<div class="card" style="border-left:4px solid #FFEC02;margin-bottom:12px;grid-column:1/-1">🧪 <b>Демо-дані.</b> Цей розділ підключимо до справжніх даних згодом. Справжні дані зараз — у «🏠 Головна», «📥 Скринька», «📋 Склад ГО», «👥 Персонал», «💰 Фінанси», «🏟 Зайнятість», «🛠 Технічне», «🆕 Новенькі», «📅 Відсутності» і «📊 Звіти».</div>`);
   setHash();
 }
 function split(c, listHtml, detailHtml, hasSel) {
@@ -1103,11 +1103,13 @@ function replyModal(x, done) {
     });
 }
 /* 2.65.0: 📅 розгляд перерахунку — вікном (ті самі дії, що в Telegram; рішення пише «Сокіл Цифровий»). */
+const CLAIM_WAIT = `<div id="cw"><div class="empty"><b>⏳</b>Відкриваю заявку…</div></div>`;
 function claimModal(row, done) {
+  modal(CLAIM_WAIT, (m, close) => { m.classList.add("wide"); claimView(m.querySelector("#cw"), row, done, close); });
+}
+/* close = null — картка стоїть на сторінці (без кнопки «Закрити») */
+async function claimView(W, row, done, close) {
   let C = null, mode = "";  // mode: "" | amounts | no | period | supp
-  modal(`<div id="cw"><div class="empty"><b>⏳</b>Відкриваю заявку…</div></div>`, async (m, close) => {
-    m.classList.add("wide");
-    const W = m.querySelector("#cw");
     const after = r => { if (!r) return false; toast(r.note || "✅ Виконано"); C = r.claim; mode = ""; draw(); done && done(r); return true; };
     const act = async (body, btn) => {
       if (btn) btn.disabled = true;
@@ -1153,13 +1155,15 @@ function claimModal(row, done) {
           if (x.can_supp) b.push(`<button class="btn" data-m="supp">➕ Доповнити за новою довідкою</button>`);
           if (x.can_reopen) b.push(`<button class="btn" data-a="reopen">↩️ Розглянути знову</button>`);
         }
-        h += `<div class="actions">${b.join("")}<button class="btn" id="cls">Закрити</button></div>
+        if (!close) b.push(`<button class="btn" id="dm">✉️ Повідомити члену ГО</button>`);
+        h += `<div class="actions">${b.join("")}${close ? `<button class="btn" id="cls">Закрити</button>` : ""}</div>
           <div class="muted small" style="margin-top:6px">Рішення одразу піде батькам і запишеться в «Заявки», як у Telegram.</div>`;
       }
       W.innerHTML = h;
       W.querySelectorAll("[data-lf]").forEach(el => el.onclick = () => { const f = x.files[+el.dataset.lf]; if (f.img) viewImg(f.url); else window.open(f.url, "_blank"); });
       const q = id => W.querySelector(id);
       if (q("#cls")) q("#cls").onclick = close;
+      if (q("#dm")) q("#dm").onclick = () => dmModal({id: x.member_id, name: x.member}, () => {});
       if (q("#back")) q("#back").onclick = () => { mode = ""; draw(); };
       if (q("#goNew")) q("#goNew").onclick = async () => { const r = await call("claim", {row: x.replaced_by}); if (r) { C = r; mode = ""; draw(); } };
       W.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { mode = b.dataset.m; draw(); });
@@ -1188,10 +1192,9 @@ function claimModal(row, done) {
         q("#spOk").onclick = e => act({act: "supp", from: q("#pf").value, to: q("#pt").value}, e.target);
       }
     }
-    const r = await call("claim", {row});
-    if (!r) { close(); return; }
-    C = r; draw();
-  });
+  const r = await call("claim", {row});
+  if (!r) { if (close) close(); else W.innerHTML = `<div class="empty"><b>⚠️</b>Не вдалося відкрити заявку.</div>`; return; }
+  C = r; draw();
 }
 /* 2.65.0: 🤝 фінансова підтримка — вікном (рішення ухвалює директор або передає президенту; президент — у Telegram). */
 function fsModal(rid, done, mid0) {
@@ -2062,6 +2065,54 @@ if (LIVE) {
       if (r.note || !r.step) toast(r.note || "✅ Виконано.");
       if (r.step) stepModal({id: (LN.card && LN.card.id) || "", rid}, r.step, after); else after();
     });
+  };
+}
+/* ═══════════════════════════ LIVE: 📅 Відсутності (2.110.0) ═══════════════════════════
+   Ті самі списки й рішення, що в Telegram «📅 Відсутності»; картка заяви — claimView (та сама, що вікном зі Скриньки). */
+const LA = {data: null, loading: false, sel: 0};
+async function laLoad(body) {
+  if (LA.loading) return;
+  LA.loading = true;
+  const r = await call("absence", body || {});
+  LA.loading = false; LA.data = r || LA.data || {failed: true};
+  if (st.sec === "absence") render();
+}
+if (LIVE) {
+  VIEWS.absence = c => {
+    const D = LA.data;
+    if (!D) { c.innerHTML = `<div class="empty"><b>⏳</b>Збираю заяви…</div>`; laLoad(); return; }
+    if (D.failed) { c.innerHTML = `<div class="empty"><b>⚠️</b>Не вдалося завантажити. <button class="btn sm" data-re="1">🔄 Ще раз</button></div>`; c.querySelector("[data-re]").onclick = () => { LA.data = null; render(); }; return; }
+    const tab = st.tab.absence || "open";
+    const T = [["open", `⏳ На розгляді · ${D.open.length}`], ["issues", `⚠️ Розбіжності · ${D.issues.length}`], ["long", `🤒 Хворіють понад ${D.long_days} днів · ${D.long.length}`], ["done", "📂 Погоджені хвороби"]];
+    const table = (heads, rows) => `<div class="card" style="margin-top:12px;overflow-x:auto"><table><tr>${heads.map(h => `<th>${h}</th>`).join("")}</tr>${rows}</table></div>`;
+    const none = t => `<div class="card" style="margin-top:12px"><div class="muted">${t}</div></div>`;
+    let body;
+    if (tab === "open" || tab === "done") {
+      const l = D[tab];
+      body = !l.length ? none(tab === "open" ? "Заяв на розгляді немає ✅" : "Погоджених хвороб ще немає")
+        : `<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(360px,1fr));align-items:start;margin-top:12px"><div class="card">${l.map(x => `<button class="row ${LA.sel === x.row ? "sel" : ""}" data-row="${x.row}"><div class="t">${x.came ? "⚠️ " : ""}<b>${esc(x.child)}</b>${x.group ? " · " + esc(x.group) : ""}</div><div class="s">${x.label} · ${esc(x.period)}${x.amount ? " · " + esc(x.amount) : ""}</div></button>`).join("")}</div>
+          <div class="card" id="abCard"><div class="empty"><b>📅</b>Оберіть заяву</div></div></div>`
+          + (tab === "open" && l.some(x => x.came) ? `<div class="muted small" style="margin-top:8px">⚠️ — за відмітками тренера дитина була на тренуваннях у заявлений період.</div>` : "");
+    } else if (tab === "issues") {
+      body = `<div class="muted small" style="margin-top:12px">За системою дитини не мало бути, а тренер відмітив, що прийшла.</div>`
+        + (D.issues.length ? table(["Дитина", "Група", "У системі", "Прийшов(-ла)", "Тренер", "Батьки", ""], D.issues.map(x => `<tr><td class="click" data-kid="${esc(x.child_id)}"><b>${esc(x.child)}</b></td><td>${esc(x.group)}</td><td>${esc(x.kind)}</td><td>${esc(x.day)}</td><td>${esc(x.coach)}</td><td>${esc(x.answer || "—")}</td><td><button class="btn sm" data-done="${x.id}">✅ Розглянуто</button></td></tr>`).join("")) : none("Розбіжностей немає ✅"));
+    } else {
+      body = D.long.length ? table(["Дитина", "Група", "Хворіє з", "Днів"], D.long.map(x => `<tr class="click" data-kid="${esc(x.id)}"><td><b>${esc(x.child)}</b></td><td>${esc(x.group)}</td><td>${esc(x.from)}</td><td>${x.days}</td></tr>`).join("")) : none("Таких дітей немає ✅");
+    }
+    c.innerHTML = `<div class="toolbar"><div class="seg">${T.map(t => `<button class="${tab === t[0] ? "on" : ""}" data-tab="${t[0]}">${t[1]}</button>`).join("")}</div>
+      <span style="flex:1"></span><span class="muted small">оновлено о ${esc(D.updated)}</span><button class="chip" data-re="1">🔄 Оновити</button></div>${body}`;
+    const openCard = () => {
+      const box = c.querySelector("#abCard");
+      if (!box || !LA.sel || !D[tab].some(x => x.row === LA.sel)) return;
+      box.innerHTML = CLAIM_WAIT;
+      claimView(box.querySelector("#cw"), LA.sel, () => laLoad(), null);
+    };
+    c.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { st.tab.absence = b.dataset.tab; LA.sel = 0; render(); });
+    c.querySelector("[data-re]").onclick = () => laLoad();
+    c.querySelectorAll("[data-row]").forEach(b => b.onclick = () => { LA.sel = +b.dataset.row; render(); });
+    c.querySelectorAll("[data-kid]").forEach(b => b.onclick = () => go("members", "k:" + b.dataset.kid));
+    c.querySelectorAll("[data-done]").forEach(b => b.onclick = () => { b.disabled = true; laLoad({issue_done: +b.dataset.done}); });
+    openCard();
   };
 }
 /* ═══════════════════════════ LIVE: 📊 Звіти (2.109.0) ═══════════════════════════
