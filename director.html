@@ -445,7 +445,7 @@ function renderNav() {
   // 2.57.0: пункт меню — розділ з початку (без відкритої картки); вкладки й пошук лишаються
   $("#nav").querySelectorAll("button").forEach(b => b.onclick = () => { st.sel[b.dataset.sec] = null; go(b.dataset.sec); });
 }
-const LIVE_SECS = ["home", "inbox", "settings", "members", "finance", "groups", "occupancy", "tech", "newcomers"];  // справжні дані (2.102.1: + 🏟 Зайнятість)
+const LIVE_SECS = ["home", "inbox", "members", "finance", "groups", "occupancy", "tech", "newcomers", "reports"];  // справжні дані (2.102.1: + 🏟 Зайнятість)
 function go(sec, sel) { st.sec = sec; if (sel !== undefined) st.sel[sec] = sel; render(); }
 function render() {
   renderNav();
@@ -459,7 +459,7 @@ function render() {
   (VIEWS[st.sec] || (() => c.innerHTML = ""))(c);
   const nl = c.querySelector(".pane.list"); if (nl && keep) nl.scrollTop = keep;
   if (LIVE && !LIVE_SECS.includes(st.sec))  // 2.33.0: решта розділів — поки демо (2.56.0: 📋 Склад ГО — справжні)
-    c.insertAdjacentHTML("afterbegin", `<div class="card" style="border-left:4px solid #FFEC02;margin-bottom:12px;grid-column:1/-1">🧪 <b>Демо-дані.</b> Цей розділ підключимо до справжніх даних згодом. Справжні дані зараз — у «🏠 Головна», «📥 Скринька», «📋 Склад ГО», «👥 Персонал», «💰 Фінанси», «🏟 Зайнятість», «🛠 Технічне» і «🆕 Новенькі».</div>`);
+    c.insertAdjacentHTML("afterbegin", `<div class="card" style="border-left:4px solid #FFEC02;margin-bottom:12px;grid-column:1/-1">🧪 <b>Демо-дані.</b> Цей розділ підключимо до справжніх даних згодом. Справжні дані зараз — у «🏠 Головна», «📥 Скринька», «📋 Склад ГО», «👥 Персонал», «💰 Фінанси», «🏟 Зайнятість», «🛠 Технічне», «🆕 Новенькі» і «📊 Звіти».</div>`);
   setHash();
 }
 function split(c, listHtml, detailHtml, hasSel) {
@@ -2062,6 +2062,59 @@ if (LIVE) {
       if (r.note || !r.step) toast(r.note || "✅ Виконано.");
       if (r.step) stepModal({id: (LN.card && LN.card.id) || "", rid}, r.step, after); else after();
     });
+  };
+}
+/* ═══════════════════════════ LIVE: 📊 Звіти (2.109.0) ═══════════════════════════
+   Ті самі дані, що в понеділкових звітах директору в Telegram і командах /offbot, /att_week. */
+const LR = {data: {}, loading: {}, open: "", grp: ""};
+async function lrLoad(tab, fresh) {
+  if (LR.loading[tab]) return;
+  LR.loading[tab] = true;
+  const r = await call("reports", {tab, fresh: !!fresh});
+  LR.loading[tab] = false; LR.data[tab] = r || {failed: true};
+  if (st.sec === "reports") render();
+}
+if (LIVE) {
+  VIEWS.reports = c => {
+    const tab = st.tab.reports || "use";
+    const T = [["use", "📱 Хто користується"], ["disc", "📝 Дисципліна"], ["absent", "😴 Не ходять"], ["week", "📨 Звернення за тиждень"]];
+    const D = LR.data[tab];
+    const head = `<div class="toolbar"><div class="seg">${T.map(t => `<button class="${tab === t[0] ? "on" : ""}" data-tab="${t[0]}">${t[1]}</button>`).join("")}</div>
+      <span style="flex:1"></span>${D && !D.failed ? `<span class="muted small">${D.period ? "Минулий тиждень · " + esc(D.period) + " · " : ""}оновлено о ${esc(D.updated)}</span>` : ""}<button class="chip" data-re="1">🔄 Оновити</button></div>`;
+    const kpi = (l, v, d, cls) => `<div class="card kpi ${cls || ""}"><div class="l">${l}</div><div class="v">${v}</div>${d ? `<div class="d">${d}</div>` : ""}</div>`;
+    const card = html => `<div class="card" style="margin-top:12px;overflow-x:auto">${html}</div>`;
+    let body = "";
+    if (!D) { body = `<div class="empty"><b>⏳</b>Збираю звіт…</div>`; lrLoad(tab); }
+    else if (D.failed) body = `<div class="empty"><b>⚠️</b>Не вдалося завантажити — натисніть «🔄 Оновити».</div>`;
+    else if (tab === "use") {
+      const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+      const why = f => f.state === "no_tg" ? "📵 не підключились" : f.state === "blocked" ? "🚫 заблокували" : `🤐 ${f.n} раз(и)`;
+      const G = D.groups.find(g => g.group === LR.grp);
+      body = `<div class="grid g4">${kpi("Родин у Сокіл Цифровий", pct(D.on, D.total) + "%", `${D.on} з ${D.total} з активними дітьми`, "y")}${kpi("📵 Не підключились", D.no_tg)}${kpi("🚫 Заблокували", D.blocked)}${kpi("🤐 Не повідомляють про відсутність", D.silent, `тренер відмітив ${D.min_marks}+ рази за ${D.weeks} тижні`)}</div>
+        <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(360px,1fr));align-items:start">${card(`<h3>По групах</h3><table><tr><th>Група</th><th class="num">Родин</th><th class="num">Підключено</th><th class="num">%</th></tr>${D.groups.map(g => `<tr class="click" data-grp="${esc(g.group)}"><td><b>${g.group === LR.grp ? "▸ " : ""}${esc(g.group)}</b></td><td class="num">${g.total}</td><td class="num">${g.on}</td><td class="num"><b>${pct(g.on, g.total)}%</b></td></tr>`).join("")}</table>`)}
+        ${card(!G ? `<div class="muted">Оберіть групу — покажу, кому зателефонувати.</div>` : `<h3>${esc(G.group)} · кому зателефонувати</h3>${G.call.length ? `<table><tr><th>Родина · дитина</th><th>Причина</th><th>Телефон</th></tr>${G.call.map(f => `<tr><td><b>${esc(f.name)}</b><div class="muted small">${esc(f.kids.join(", "))}</div></td><td>${why(f)}</td><td>${tel(f.phone)}</td></tr>`).join("")}</table>` : `<div class="muted">Усі родини групи користуються ✅</div>`}`)}</div>
+        <div class="muted small" style="margin-top:8px">Списки непідключених старші тренери отримують самі щопонеділка.</div>`;
+    } else if (tab === "disc") {
+      const sum = k => D.rows.reduce((s, r) => s + (k === "fix" ? r.fix : r[k].length), 0);
+      body = `<div class="grid g3">${kpi("⚠️ Постфактум (порушення)", sum("pf"))}${kpi("⏰ Внесено менш ніж за 2 год", sum("late"))}${kpi("✏️ Виправлено звітів", sum("fix"))}</div>`
+        + card(D.rows.length ? `<table><tr><th>Тренер</th><th class="num">Постфактум</th><th class="num">Пізно внесені</th><th class="num">Виправлення</th></tr>${D.rows.map(r => `<tr class="click" data-coach="${esc(r.coach)}"><td><b>${LR.open === r.coach ? "▾" : "▸"} ${esc(r.coach)}</b></td><td class="num">${r.pf.length}</td><td class="num">${r.late.length}</td><td class="num">${r.fix}</td></tr>${LR.open === r.coach ? `<tr><td colspan="4" class="muted">${[...r.pf.map(x => "⚠️ " + esc(x)), ...r.late.map(x => "⏰ " + esc(x))].join("<br>") || "Лише виправлення звітів"}</td></tr>` : ""}`).join("")}</table>` : `<div class="muted">Порушень, пізно внесених тренувань і виправлень не було ✅</div>`)
+        + card(`<h3>⛔ Не допущені за борг · ${D.debt.reduce((s, g) => s + g.kids.length, 0)}</h3>${D.debt.map(g => `<div>${esc(g.group)} — ${g.kids.map(k => `${esc(k.name)} ${esc(k.sum)} грн`).join(", ")}</div>`).join("") || `<div class="muted">Нікого</div>`}${D.let.length ? `<div class="muted small" style="margin-top:8px">Допущені тренером попри борг (для інформації): ${esc(D.let.join("; "))}</div>` : ""}`);
+    } else if (tab === "absent") {
+      const ans = r => r.answer ? esc(r.answer) : r.sent ? `немає (нагадувань: ${r.sent})` : `<span class="muted">нагадування не надсилали</span>`;
+      body = `<div class="grid g3">${kpi("😴 Не ходять 3 тижні поспіль", D.rows.length)}${kpi("📬 Нагадувань батькам за 7 днів", D.sent, "відповіли " + D.answered)}${kpi("Без відповіді на два нагадування", D.silent)}</div>`
+        + card(D.rows.length ? `<table><tr><th>Дитина</th><th>Група · тренер</th><th>Востаннє</th><th class="num">Днів</th><th>Відповідь родини</th></tr>${D.rows.map(r => `<tr class="click" data-kid="${esc(r.id)}"><td><b>${esc(r.name)}</b></td><td>${esc(r.group)} · ${esc(r.coach)}</td><td>${esc(r.last || "не був(-ла)")}</td><td class="num">${r.days ?? "—"}</td><td>${ans(r)}</td></tr>`).join("")}</table>` : `<div class="muted">Таких дітей немає ✅</div>`)
+        + `<div class="muted small" style="margin-top:8px">Натиск на дитину — її картка в «Склад ГО».</div>`;
+    } else {
+      body = `<div class="grid g4">${kpi("Надійшло", D.got)}${kpi("Закрито з них", D.closed)}${kpi("Середній час реакції", D.avg === null ? "—" : String(D.avg).replace(".", ",") + " год")}${kpi("⌛ Прострочено зараз", D.overdue)}</div>`
+        + card(D.items.length ? `<h3>Прострочені зараз</h3><table><tr><th>№</th><th>Тип</th><th>Від кого</th><th>Строк минув</th></tr>${D.items.map(x => `<tr class="click" data-rid="${x.rid}"><td><b>${esc(x.num)}</b></td><td>${esc(x.type)}</td><td>${esc(x.from)}</td><td>${esc(x.due)}</td></tr>`).join("")}</table>` : `<div class="muted">Прострочених немає ✅</div>`);
+    }
+    c.innerHTML = head + body;
+    c.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { st.tab.reports = b.dataset.tab; render(); });
+    c.querySelector("[data-re]").onclick = () => { delete LR.data[tab]; LR.loading[tab] = false; lrLoad(tab, true); render(); };
+    c.querySelectorAll("[data-grp]").forEach(b => b.onclick = () => { LR.grp = b.dataset.grp; render(); });
+    c.querySelectorAll("[data-coach]").forEach(b => b.onclick = () => { LR.open = LR.open === b.dataset.coach ? "" : b.dataset.coach; render(); });
+    c.querySelectorAll("[data-kid]").forEach(b => b.onclick = () => go("members", "k:" + b.dataset.kid));
+    c.querySelectorAll("[data-rid]").forEach(b => b.onclick = () => go("inbox", +b.dataset.rid));
   };
 }
 /* ═══════════════════════════ LIVE: 🛠 Технічне (2.105.0) — лише адміністратор ═══════════════════════════
