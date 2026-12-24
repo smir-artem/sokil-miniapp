@@ -1504,6 +1504,7 @@ if (LIVE) {
         <dt>Статус</dt><dd>${kstBadge(k)}${k.enroll && k.state !== "pending" ? ` · зарахування ${esc(k.enroll)}` : ""}${k.leave ? ` · відрахування ${esc(k.leave)}` : ""}${x && x.susp.from ? `<br><span class="muted small">Призупинено ${esc(x.susp.from)}${x.susp.to ? "–" + esc(x.susp.to) : ""}${x.susp.why ? " · " + esc(x.susp.why) : ""}</span>` : ""}</dd>
         <dt>Документи</dt><dd>${k.docs === "так" ? `<span class="badge b-ok">є</span>` : `<span class="badge b-er">немає</span>`}</dd>
         <dt>Баланс</dt><dd>${bal(k.debt)}</dd></dl>
+        ${k.state === "left" ? "" : `<div class="actions">${k.g ? `<button class="btn" data-team="move" data-kid="${esc(k.id)}">🔁 Перевести</button><button class="btn" data-team="extra" data-kid="${esc(k.id)}">➕ Додаткова група</button>` : `<button class="btn p" data-team="newkid" data-kid="${esc(k.id)}">👥 Зарахувати в групу</button>`}</div>`}
         ${!x ? `<div class="muted small" style="margin-top:12px">⏳ Завантажую відвідування й фінанси…</div>` : `
         <h3>Відвідування</h3>${k.state !== "active" ? `<div class="muted small">Стан рахується лише для активних дітей.</div>` : `
           <div><span class="badge ${{red: "b-er", orange: "b-wr", yellow: "b-wr", green: "b-ok", none: "b-mute"}[x.att.state.st]}">${ATT[x.att.state.st][0]} ${ATT[x.att.state.st][1]}</span> <span class="muted small">${esc(x.att.state.note)}</span></div>`}
@@ -1534,11 +1535,14 @@ if (LIVE) {
         <div class="card kpi click" data-attgo="1" style="margin-top:14px"><div class="l">Відвідування · активні діти</div>
           <div class="v">🔴 ${act.filter(k => k.att === "red").length} <span style="font-size:20px">· 🟠 ${act.filter(k => k.att === "orange").length} · 🟡 ${act.filter(k => k.att === "yellow").length}</span></div>
           <div class="d">🔴 давно не ходять (14+ днів) · 🟠 почали пропускати · 🟡 ходять нерівномірно — натисніть, щоб побачити список</div></div>
+        <div class="actions"><button class="btn" data-nogroup="1">🆕 Вихованці без групи</button></div>
         <h2>Групи</h2><div style="overflow-x:auto"><table><tr><th>Група</th><th>Старший тренер</th><th class="num">Активні</th><th class="num">Очікують</th><th class="num">Призуп.</th><th class="num">Підключено</th><th class="num">🔴 / 🟠</th><th class="num">Борг</th></tr>
         ${D.groups.map(G => `<tr class="click" data-g="${esc(G.g)}"><td><b>${esc(G.g)}</b></td><td>${esc(G.senior || "—")}</td><td class="num">${G.active}</td><td class="num">${G.pending || "—"}</td><td class="num">${G.susp || "—"}</td><td class="num">${G.active ? Math.round(G.conn / G.active * 100) + "%" : "—"}</td><td class="num">${G.red || G.orange ? (G.red || 0) + " / " + (G.orange || 0) : "—"}</td><td class="num">${G.debt ? fmt(G.debt) : "—"}</td></tr>`).join("")}</table></div>
         <p class="muted small">Оновлено о ${esc(D.updated)}${D.failed ? " · ⚠️ не вдалося завантажити — «🔄 Оновити»" : ""}. Пошук угорі — прізвище, ID або телефон. Натисніть групу — її діти.</p>`;
     }
     split(c, list, det, !!sel);
+    teamBind(c);
+    c.querySelectorAll("[data-nogroup]").forEach(b => b.onclick = noGroupModal);
     c.querySelectorAll("[data-lt]").forEach(b => b.onclick = () => { st.tab.lm = b.dataset.lt; st.tab.lmGrp = ""; render(); });
     c.querySelectorAll("[data-sub]").forEach(b => b.onclick = () => { st.tab.lmSub = b.dataset.sub; render(); });
     c.querySelectorAll("[data-reload]").forEach(b => b.onclick = () => { LM.data = null; LM.cards = {}; render(); });
@@ -2429,6 +2433,7 @@ if (LIVE) {
         <dt>Сокіл Цифровий</dt><dd>${x.tg ? "📱 підключено" : "<span class='muted'>📵 не підключено</span>"}</dd>
         ${x.status ? `<dt>Статус</dt><dd>${esc(x.status)}</dd>` : ""}${x.note ? `<dt>Примітка</dt><dd>${esc(x.note)}</dd>` : ""}</dl>`;
       if (coach) {
+        if (!x.fired) det += `<div class="actions"><button class="btn" data-cg="1">👥 Змінити групи</button>${x.pos.some(p => /старш/i.test(p)) ? "" : `<button class="btn" data-team="access" data-pid="${esc(x.id)}">🛡 Доступ</button>`}<button class="btn er" data-team="fire" data-pid="${esc(x.id)}">🚫 Звільнити</button></div>`;
         det += `<h3>Групи</h3>${x.groups.length ? x.groups.map(g => `<div style="margin:3px 0"><a href="#" data-grp="${esc(g.g)}">👥 ${esc(g.g)}</a> <span class="muted small">· ${esc(g.role)}</span></div>`).join("") : `<div class="muted">Немає закріплених груп</div>`}
           ${x.subs.length ? `<h3>🔄 На заміну</h3>${x.subs.map(s => `<div>👥 ${esc(s.g)} · ${esc(s.from.split("-").reverse().join("."))}–${esc(s.to.split("-").reverse().join("."))}</div>`).join("")}` : ""}`;
         if (!k) det += `<div class="muted small" style="margin-top:10px">⏳ Рахую дисципліну відміток…</div>`;
@@ -2456,6 +2461,8 @@ if (LIVE) {
         <p class="muted small" style="margin-top:12px">Дані — аркуш «Персонал СФК Сокіл» (додавати людей і посади — там). Оберіть людину зліва. Групи й діти — у «📋 Склад ГО».</p>`;
     }
     split(c, list, det, !!sel);
+    teamBind(c);
+    c.querySelectorAll("[data-cg]").forEach(b => b.onclick = () => coachGroupsModal(x));
     c.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { st.tab.staff = b.dataset.st; render(); });
     c.querySelectorAll("[data-sreload]").forEach(b => b.onclick = () => { LS.data = null; LS.cards = {}; render(); });
     c.querySelectorAll("[data-ssel]").forEach(b => b.onclick = () => go("groups", b.dataset.ssel));
@@ -2603,6 +2610,48 @@ function salAct(act, V, D, row) {
       if (!p.name || !a || !r) return toast("Оберіть працівника, вкажіть суму й причину");
       close(); salCall({act: "corr", label: V.label, name: p.name, phone: p.phone || "", amount: a, reason: r}); }; });
 }
+// 2.112.0: дії «Тренери і групи» — ті самі кроки, що в Telegram (вікном «наступний крок»)
+function teamReload() {
+  LS.data = null; LS.cards = {}; LM.data = null; LM.cards = {}; LG.cards = {};
+  render();
+}
+async function teamRun(body) {
+  const r = await call("team", body);
+  if (!r) return;
+  if (r.note) toast(r.note);
+  if (r.step) stepModal({id: "👥 Тренери і групи", rid: 0}, r.step, teamReload); else teamReload();
+}
+function teamBind(c) {
+  c.querySelectorAll("[data-team]").forEach(b => b.onclick = () => teamRun({act: b.dataset.team, g: b.dataset.g, kid: b.dataset.kid, pid: b.dataset.pid}));
+}
+async function noGroupModal() {
+  const r = await call("team", {act: "nogroup"});
+  if (!r) return;
+  modal(`<h3>🆕 Вихованці без групи</h3>${r.kids.length ? r.kids.map(k => `<div class="setrow"><div><b>${esc(k.name)}</b><div class="muted small">${esc(k.dob || "")} · ${esc(k.id)}</div></div><button class="btn p" data-nk="${esc(k.id)}">Зарахувати в групу</button></div>`).join("") : `<div class="muted">Усі активні вихованці розподілені по групах ✅</div>`}
+    <div class="actions"><button class="btn" id="no">Закрити</button></div>`, (m, close) => {
+    m.querySelector("#no").onclick = close;
+    m.querySelectorAll("[data-nk]").forEach(b => b.onclick = () => { close(); teamRun({act: "newkid", kid: b.dataset.nk}); });
+  });
+}
+async function coachGroupsModal(x) {
+  const r = await call("team", {act: "coach", pid: x.id});
+  if (!r) return;
+  modal(`<h3>👥 Групи · ${esc(x.name)}</h3><div class="muted small">Жовтим — закріплені за ним. Натисніть групу, щоб додати (постійно чи на заміну) або прибрати.</div>
+    <div class="chips" style="padding:10px 0">${r.groups.map((g, i) => `<button class="chip ${g.mine ? "on" : ""}" data-i="${i}">${esc(g.g)}</button>`).join("")}</div>
+    <div class="actions"><button class="btn" id="no">Закрити</button></div>`, (m, close) => {
+    m.querySelector("#no").onclick = close;
+    m.querySelectorAll("[data-i]").forEach(b => b.onclick = () => {
+      const g = r.groups[+b.dataset.i];
+      close();
+      if (!g.mine) return teamRun({act: "add", g: g.g, pid: x.id});
+      modal(`<h3>➖ Прибрати з групи ${esc(g.g)}?</h3><div class="muted small">${esc(x.name)} отримає повідомлення.</div>
+        <div class="actions"><button class="btn er" id="ok">Так, прибрати</button><button class="btn" id="no">Скасувати</button></div>`, (mm, cl) => {
+        mm.querySelector("#no").onclick = cl;
+        mm.querySelector("#ok").onclick = () => { cl(); teamRun({act: "remove", g: g.g, pid: x.id}); };
+      });
+    });
+  });
+}
 // 2.62.0: картка групи в «📋 Склад ГО» (коли обрано групу і не відкрито дитину)
 const LG = {cards: {}, pend: {}};
 async function lgCard(g) {
@@ -2618,6 +2667,7 @@ function groupCardHtml(g, D) {
       <div class="card kpi"><div class="l">Підключено</div><div class="v">${G.active ? Math.round(G.conn / G.active * 100) + "%" : "—"}</div><div class="d">${G.conn ?? 0} з ${G.active ?? 0}</div></div>
       <div class="card kpi"><div class="l">Відвідування</div><div class="v">🔴 ${G.red || 0} <span style="font-size:18px">· 🟠 ${G.orange || 0}</span></div></div>
       <div class="card kpi ${G.debt ? "y" : ""}"><div class="l">Борг групи</div><div class="v">${G.debt ? fmt(G.debt) : "—"}</div></div></div>
+    <div class="actions"><button class="btn" data-team="coaches" data-g="${esc(g)}">👟 Тренери групи</button><button class="btn" data-team="pull" data-g="${esc(g)}">📥 Перевести сюди дитину</button></div>
     ${!k ? `<div class="muted small" style="margin-top:12px">⏳ Завантажую тренерів і розклад…</div>` : `
     <h3>Тренери</h3>${k.coaches.length ? k.coaches.map(x => `<div style="margin:3px 0">👟 <b>${esc(x.name)}</b> <span class="muted small">· ${esc(x.role)} ${x.tg ? "📱" : "📵"}</span></div>`).join("") : `<div class="muted">⚠️ Тренера не закріплено</div>`}
     ${k.subs.length ? `<h3>🔄 На заміну</h3>${k.subs.map(s => `<div>${esc(s.name)} · ${esc(s.from.split("-").reverse().join("."))}–${esc(s.to.split("-").reverse().join("."))}</div>`).join("")}` : ""}
