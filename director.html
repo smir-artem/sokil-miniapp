@@ -426,7 +426,7 @@ function setHash() { const s = st.sel[st.sec]; try { history.replaceState(null, 
 /* ═══════════════════════════ МЕНЮ ═══════════════════════════ */
 const SECTIONS = [
   ["home","🏠","Головна"], ["inbox","📥","Скринька"], ["appeals","📨","Звернення"], ["members","📋","Склад ГО"],
-  ["groups","👥","Персонал"], /* 2.62.0: замість «Групи й тренери» (групи — у «📋 Склад ГО») */ ["finance","💰","Фінанси"], ["occupancy","🏟","Зайнятість"], ["newcomers","🆕","Новенькі"], ["absence","📅","Відсутності"],
+  ["groups","👥","Персонал"], /* 2.62.0: замість «Групи й тренери» (групи — у «📋 Склад ГО») */ ["finance","💰","Фінанси"], ["occupancy","🏟","Зайнятість"], ["newcomers","🆕","Новенькі"], ["absence","📅","Відсутності"], ["mail","📣","Розсилка"],
   ["reports","📊","Звіти"], ["views","👁","Кабінети й демо"], ["tech","🛠","Технічне"], ["settings","🔔","Налаштування"],
 ];
 let counts = function () {
@@ -445,7 +445,7 @@ function renderNav() {
   // 2.57.0: пункт меню — розділ з початку (без відкритої картки); вкладки й пошук лишаються
   $("#nav").querySelectorAll("button").forEach(b => b.onclick = () => { st.sel[b.dataset.sec] = null; go(b.dataset.sec); });
 }
-const LIVE_SECS = ["home", "inbox", "members", "finance", "groups", "occupancy", "tech", "newcomers", "reports", "absence", "settings"];  // справжні дані (2.102.1: + 🏟 Зайнятість)
+const LIVE_SECS = ["home", "inbox", "members", "finance", "groups", "occupancy", "tech", "newcomers", "reports", "absence", "mail", "settings"];  // справжні дані (2.102.1: + 🏟 Зайнятість)
 function go(sec, sel) { st.sec = sec; if (sel !== undefined) st.sel[sec] = sel; render(); }
 function render() {
   renderNav();
@@ -459,7 +459,7 @@ function render() {
   (VIEWS[st.sec] || (() => c.innerHTML = ""))(c);
   const nl = c.querySelector(".pane.list"); if (nl && keep) nl.scrollTop = keep;
   if (LIVE && !LIVE_SECS.includes(st.sec))  // 2.33.0: решта розділів — поки демо (2.56.0: 📋 Склад ГО — справжні)
-    c.insertAdjacentHTML("afterbegin", `<div class="card" style="border-left:4px solid #FFEC02;margin-bottom:12px;grid-column:1/-1">🧪 <b>Демо-дані.</b> Цей розділ підключимо до справжніх даних згодом. Справжні дані зараз — у «🏠 Головна», «📥 Скринька», «📋 Склад ГО», «👥 Персонал», «💰 Фінанси», «🏟 Зайнятість», «🛠 Технічне», «🆕 Новенькі», «📅 Відсутності», «📊 Звіти» і «🔔 Налаштування».</div>`);
+    c.insertAdjacentHTML("afterbegin", `<div class="card" style="border-left:4px solid #FFEC02;margin-bottom:12px;grid-column:1/-1">🧪 <b>Демо-дані.</b> Цей розділ підключимо до справжніх даних згодом. Справжні дані зараз — у «🏠 Головна», «📥 Скринька», «📋 Склад ГО», «👥 Персонал», «💰 Фінанси», «🏟 Зайнятість», «🛠 Технічне», «🆕 Новенькі», «📅 Відсутності», «📣 Розсилка», «📊 Звіти» і «🔔 Налаштування».</div>`);
   setHash();
 }
 function split(c, listHtml, detailHtml, hasSel) {
@@ -2143,6 +2143,178 @@ if (LIVE) {
     c.querySelectorAll("[data-kid]").forEach(b => b.onclick = () => go("members", "k:" + b.dataset.kid));
     c.querySelectorAll("[data-done]").forEach(b => b.onclick = () => { b.disabled = true; laLoad({issue_done: +b.dataset.done}); });
     openCard();
+  };
+}
+/* ═══════════════════════════ LIVE: 📣 Розсилка (2.113.0) ═══════════════════════════
+   Ті самі розсилки, опитування й статистика, що в Telegram «📣 Розсилка». */
+const MA = {meta: null, lists: {}, view: {}, busy: false, loading: {},
+  p: {sel: [], kind: "info", text: "", file: null, pre: null},
+  o: {sel: [], pz: 0, q: "", own: false, opts: "", dl: "1", date: "", pre: null},
+  s: {who: [], people: [], kind: "info", text: "", n: 0, pick: false}};
+async function maGet(key, body, put) {
+  if (MA.loading[key]) return;
+  MA.loading[key] = true;
+  const r = await call("mail", body);
+  MA.loading[key] = false; put(r || {failed: true});
+  if (st.sec === "mail") render();
+}
+async function maOpen(tab, id, act) {
+  const r = await call("mail", {act: act || {p: "stats", o: "poll", s: "staff"}[tab], id});
+  if (!r) return;
+  if (r.note) { toast(r.note); delete MA.lists[tab]; }
+  MA.view[tab] = r; render();
+}
+async function maPreview(tab) {
+  const f = MA[tab];
+  if (tab === "s") {
+    const r = await call("mail", {act: "staff_preview", who: f.who, people: f.people});
+    if (r) f.n = r.n;
+  } else if (f.sel.length) {
+    f.pre = await call("mail", tab === "p" ? {act: "parents_preview", sel: f.sel, kind: f.kind} : {act: "poll_preview", sel: f.sel, pz: f.pz});
+  } else f.pre = null;
+  render();
+}
+// надсилання — лише після підтвердження; поки триває, повторно не натиснути
+function maSend(tab, question, send) {
+  if (MA.busy) return;
+  modal(`<h3>${esc(question)}</h3><div class="muted small">Повідомлення піде людям одразу — відкликати його не можна.</div>
+    <div class="actions"><button class="btn p" id="ok">📨 Надіслати</button><button class="btn" id="no">Скасувати</button></div>`,
+    (m, close) => {
+      m.querySelector("#no").onclick = close;
+      m.querySelector("#ok").onclick = async () => {
+        close(); MA.busy = true; render();
+        const r = await send();
+        MA.busy = false;
+        if (r) {
+          toast(r.note);
+          delete MA.lists[tab];
+          if (tab === "p") Object.assign(MA.p, {text: "", file: null});
+          if (tab === "o") Object.assign(MA.o, {q: "", opts: ""});
+          if (tab === "s") MA.s.text = "";
+          await maOpen(tab, r.id);
+        } else render();
+      };
+    });
+}
+if (!LIVE) VIEWS.mail = c => { c.innerHTML = `<div class="empty"><b>📣</b>Розсилки працюють лише з робочого столу в Telegram.</div>`; };
+if (LIVE) {
+  VIEWS.mail = c => {
+    const M = MA.meta;
+    if (!M) { c.innerHTML = `<div class="empty"><b>⏳</b>Відкриваю…</div>`; maGet("meta", {act: "meta"}, r => MA.meta = r); return; }
+    if (M.failed) { c.innerHTML = `<div class="empty"><b>⚠️</b>Не вдалося завантажити. <button class="btn sm" data-re="1">🔄 Ще раз</button></div>`; c.querySelector("[data-re]").onclick = () => { MA.meta = null; render(); }; return; }
+    const tab = st.tab.mail || "p", L_ = MA.lists[tab], V = MA.view[tab], f = MA[tab];
+    if (!L_) maGet("list-" + tab, {act: "list", tab}, r => MA.lists[tab] = r);
+    const T = [["p", "👨‍👩‍👧 Батькам"], ["o", "🙋 Опитування"]].concat(M.staff ? [["s", "👥 Працівникам"]] : []);
+    const lbl = t => `<div class="muted small" style="margin:14px 0 6px;font-weight:700">${t}</div>`;
+    const b = (on, attr, text) => `<button class="btn sm ${on ? "p" : ""}" ${attr}>${text}</button>`;
+    const row = x => `<div class="actions" style="margin:0;flex-wrap:wrap">${x}</div>`;
+    const FLD = "width:100%;box-sizing:border-box;font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px";
+    const area = (val, ph) => `<textarea id="mtx" rows="5" style="${FLD}" placeholder="${ph}">${esc(val)}</textarea>`;
+    const msg = x => `<div class="card" style="white-space:pre-wrap;margin-top:6px">${x}</div>`;
+    const num = (n, t) => `<div><div style="font-size:26px;font-weight:900">${n}</div><div class="muted small">${t}</div></div>`;
+    const nums = x => `<div style="display:flex;flex-wrap:wrap;gap:24px;margin:14px 0">${x}</div>`;
+    const groups = () => row(b(f.sel.length === M.groups.length, `data-all="1"`, "Усі групи") + M.groups.map(g => b(f.sel.includes(g), `data-g="${esc(g)}"`, esc(g))).join(""));
+    const send = (text, dis) => `<div class="actions" style="margin-top:14px"><button class="btn p" id="msend" ${dis || MA.busy ? "disabled style=\"opacity:.5\"" : ""}>${MA.busy ? "⏳ Надсилаю…" : text}</button></div>`;
+    let body;
+    if (V && tab === "p") {
+      body = `<h3>📊 Розсилка ${esc(V.created)} · ${V.important ? "❗ важлива" : "ℹ️ інформаційна"}</h3>${msg((V.media ? "📎 " : "") + esc(V.text))}
+        <div class="muted small" style="margin-top:8px">Групи: ${esc(V.groups.join(", "))}${V.failed ? ` · не доставлено: ${V.failed}` : ""}${V.off ? ` · вимкнули розсилки: ${V.off}` : ""}</div>
+        ${nums(num(V.sent, "доставлено") + num(V.ok, V.important ? "ознайомилися" : "зрозуміло") + num(V.asked.length, "мають питання") + num(V.none, "без реакції"))}
+        ${V.asked.length ? lbl("Мають питання (відповідати — в Telegram)") + `<div class="small">${V.asked.map(esc).join(", ")}</div>` : ""}
+        ${V.none ? lbl("Без реакції") + V.by_group.map(x => `<div class="small">${esc(x.g)}: ${x.names.map(esc).join(", ")}</div>`).join("") : ""}
+        <div class="actions" style="margin-top:14px">${V.important && V.none ? `<button class="btn p" data-act="remind">🔔 Нагадати зараз (${V.none})</button>` : ""}<button class="btn" data-act="stats">🔄 Оновити</button></div>`;
+    } else if (V && tab === "o") {
+      body = `<h3>🙋 ${esc(V.q)}</h3><div class="muted small">${esc(V.groups.join(", "))} · ${esc(V.until)}${V.open ? "" : " · закрито"}</div>
+        ${nums(V.options.map(o => num(o.names.length, esc(o.o))).join("") + num(V.none.length, "без відповіді"))}
+        ${V.options.filter(o => o.names.length).map(o => lbl(esc(o.o)) + `<div class="small">${o.names.map(esc).join(", ")}</div>`).join("")}
+        ${V.none.length ? lbl("Без відповіді") + `<div class="small">${V.none.map(esc).join(", ")}</div>` : ""}
+        ${V.off.length ? lbl("⚠️ Не в Сокіл Цифровий") + `<div class="small">${V.off.map(esc).join(", ")}</div>` : ""}
+        <div class="actions" style="margin-top:14px">${V.open ? `${V.none.length ? `<button class="btn p" data-act="poll_remind">🔔 Нагадати (${V.none.length})</button>` : ""}<button class="btn" data-act="poll_close">🔒 Закрити зараз</button>` : ""}<button class="btn" data-act="poll">🔄 Оновити</button></div>`;
+    } else if (V) {
+      body = `<h3>👥 Розсилка ${esc(V.when)} · ${V.ack ? "з ознайомленням" : "інформаційна"}</h3><div class="muted small">Кому: ${esc(V.who)}</div>${msg(esc(V.text))}
+        ${lbl(V.ack ? `Ознайомилися: ${V.done.length} з ${V.sent}` : `Доставлено: ${V.sent}`)}
+        ${V.ack ? V.done.map(x => `<div class="small">✅ ${esc(x.name)} — ${x.at}</div>`).join("") + V.wait.map(x => `<div class="small">⏳ ${esc(x)}</div>`).join("") : ""}
+        ${V.failed.map(x => `<div class="small">❌ ${esc(x)} — не доставлено</div>`).join("")}
+        <div class="actions" style="margin-top:14px">${V.ack && V.wait.length ? `<button class="btn p" data-act="staff_remind">🔔 Нагадати тим, хто не ознайомився</button>` : ""}<button class="btn" data-act="staff">🔄 Оновити</button></div>`;
+    } else if (tab === "p") {
+      const P = f.pre;
+      body = `<h3>✍️ Нова розсилка батькам</h3>${lbl("Кому — групи")}${groups()}
+        ${M.important ? lbl("Вид") + row(b(f.kind === "info", `data-kind="info"`, "ℹ️ Інформаційна") + b(f.kind === "important", `data-kind="important"`, "❗ Важлива — з підтвердженням"))
+          + `<div class="muted small" style="margin-top:6px">Важлива: нагадування щодня, доки не підтвердять (до 7 разів); вимкнути її батьки не можуть.</div>` : ""}
+        ${lbl("Текст")}${area(f.text, "Текст повідомлення")}
+        <div class="actions" style="margin-top:6px"><label class="btn">📎 Фото, файл або відео<input id="mfl" type="file" style="display:none"></label></div>
+        ${f.file ? `<div class="small">📎 ${esc(f.file.name)} <a href="#" id="mrm">✖</a><div class="muted">Копія прийде вам у Telegram.</div></div>` : ""}
+        ${lbl("Так побачать батьки")}<div class="card" style="white-space:pre-wrap"><b>📣 ${esc(M.sign)}</b>\n\n<span id="mprev">${esc(f.text)}</span></div>
+        <div class="muted small" style="margin-top:6px">Кнопки під повідомленням: «${f.kind === "important" ? "✅ Ознайомлений(-а)" : "✅ Зрозуміло"}» і «❓ Маю питання».</div>
+        ${P ? `<div class="small" style="margin-top:8px">Отримувачів: <b>${P.total}</b>${P.off ? ` · вимкнули розсилки: ${P.off}` : ""}${P.test ? ` · тестовий режим: не отримають ${P.test}` : ""}</div>` : ""}
+        ${send(`📨 Надіслати${P ? ` (${P.send})` : ""}`, !P || !P.send)}`;
+    } else if (tab === "o") {
+      const P = f.pre;
+      body = `<h3>🙋 Нове опитування</h3>${lbl("Кому — групи")}${groups()}<div style="margin-top:6px">${b(false, `data-pz="1"`, `⏸ Призупинені діти: ${f.pz ? "так" : "ні"}`)}</div>
+        ${lbl("Питання")}<textarea id="mq" rows="3" style="${FLD}" placeholder="Наприклад: хто буде на турнірі 10 січня?">${esc(f.q)}</textarea>
+        ${lbl("Варіанти відповіді")}${row(b(!f.own, `data-own="0"`, "✅ Буде / ❌ Не буде") + b(f.own, `data-own="1"`, "✏️ Свої варіанти (2–4)"))}
+        ${f.own ? `<textarea id="mop" rows="4" style="${FLD};margin-top:6px" placeholder="Кожен варіант — з нового рядка">${esc(f.opts)}</textarea>` : ""}
+        ${lbl("Відповісти до")}${row([["0", "Сьогодні 20:00"], ["1", "Завтра 20:00"], ["3", "Через 3 дні"], ["own", "📅 Своя дата"], ["none", "♾ Без строку"]].map(x => b(f.dl === x[0], `data-dl="${x[0]}"`, x[1])).join(""))}
+        ${f.dl === "own" ? `<input id="mdt" type="datetime-local" value="${esc(f.date)}" style="${FLD};width:auto;margin-top:6px">` : ""}
+        ${P ? `<div class="small" style="margin-top:8px">Дітей: <b>${P.kids}</b> · родин: <b>${P.fams}</b>${P.off ? ` · не в Сокіл Цифровий: ${P.off}` : ""}</div>` : ""}
+        ${send("📤 Надіслати", !P || !P.fams)}`;
+    } else {
+      body = `<h3>✍️ Нова розсилка працівникам</h3>${lbl("Кому — групи й ролі")}${row(M.staff.groups.map(g => b(f.who.includes(g.k), `data-who="${g.k}"`, esc(g.label))).join("") + b(f.people.length, `data-pick="1"`, `👤 Окремі люди (${f.people.length})`))}
+        ${f.pick ? `<div style="margin-top:8px">${row(M.staff.people.map(p => b(f.people.includes(p.tg), `data-man="${p.tg}"`, esc(p.name))).join(""))}</div>` : ""}
+        ${lbl("Вид")}${row(b(f.kind === "info", `data-kind="info"`, "ℹ️ Інформаційне") + b(f.kind === "ack", `data-kind="ack"`, "✅ З ознайомленням"))}
+        ${lbl("Текст")}${area(f.text, "Текст повідомлення")}
+        ${lbl("Так побачать працівники")}<div class="card" style="white-space:pre-wrap"><b>${esc(M.staff.title)}</b>\n\n<span id="mprev">${esc(f.text)}</span></div>
+        ${send(`✅ Надіслати${f.n ? ` (${f.n})` : ""}`, !f.n)}`;
+    }
+    const list = !L_ ? `<div class="muted">⏳</div>` : !(L_.items || []).length ? `<div class="muted">Ще нічого не надсилали</div>`
+      : L_.items.map(x => `<button class="row ${V && V.id === x.id ? "sel" : ""}" data-id="${x.id}"><div class="t"><b>${esc(x.title)}</b></div><div class="s">${esc(x.sub)}</div></button>`).join("");
+    c.innerHTML = `<div class="toolbar"><div class="seg">${T.map(t => `<button class="${tab === t[0] ? "on" : ""}" data-tab="${t[0]}">${t[1]}</button>`).join("")}</div></div>
+      <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;margin-top:12px">
+        <div class="card" style="flex:1 1 280px;min-width:0"><button class="btn p" id="mnew" style="width:100%;justify-content:center">${tab === "o" ? "🙋 Нове опитування" : "✍️ Нова розсилка"}</button>${lbl(tab === "o" ? "Опитування" : "Мої розсилки")}${list}</div>
+        <div class="card" style="flex:999 1 420px;min-width:0">${body}</div></div>`;
+    const all = (s, fn) => c.querySelectorAll(s).forEach(el => el.onclick = () => fn(el));
+    const toggle = (l, v) => l.includes(v) ? l.filter(x => x !== v) : [...l, v];
+    all("[data-tab]", el => { st.tab.mail = el.dataset.tab; render(); });
+    all("[data-id]", el => maOpen(tab, +el.dataset.id));
+    all("[data-act]", el => { el.disabled = true; maOpen(tab, V.id, el.dataset.act); });
+    c.querySelector("#mnew").onclick = () => { delete MA.view[tab]; render(); };
+    all("[data-g]", el => { f.sel = toggle(f.sel, el.dataset.g); maPreview(tab); });
+    all("[data-all]", () => { f.sel = f.sel.length === M.groups.length ? [] : [...M.groups]; maPreview(tab); });
+    all("[data-kind]", el => { f.kind = el.dataset.kind; if (tab === "p") maPreview(tab); else render(); });
+    all("[data-pz]", () => { f.pz = f.pz ? 0 : 1; maPreview(tab); });
+    all("[data-own]", el => { f.own = el.dataset.own === "1"; render(); });
+    all("[data-dl]", el => { f.dl = el.dataset.dl; render(); });
+    all("[data-who]", el => { f.who = toggle(f.who, el.dataset.who); maPreview(tab); });
+    all("[data-man]", el => { f.people = toggle(f.people, +el.dataset.man); maPreview(tab); });
+    all("[data-pick]", () => { f.pick = !f.pick; render(); });
+    const input = (id, fn) => { const el = c.querySelector(id); if (el) el.oninput = () => fn(el.value); };
+    input("#mtx", v => { f.text = v; const p = c.querySelector("#mprev"); if (p) p.textContent = v; });
+    input("#mq", v => f.q = v);
+    input("#mop", v => f.opts = v);
+    input("#mdt", v => f.date = v);
+    const fl = c.querySelector("#mfl"); if (fl) fl.onchange = () => { f.file = fl.files[0] || null; render(); };
+    const rm = c.querySelector("#mrm"); if (rm) rm.onclick = e => { e.preventDefault(); f.file = null; render(); };
+    const go_ = c.querySelector("#msend");
+    if (go_) go_.onclick = () => {
+      if (tab === "p") {
+        if (!f.text.trim() && !f.file) return toast("Напишіть текст або додайте файл");
+        maSend(tab, `Надіслати ${f.kind === "important" ? "важливу " : ""}розсилку батькам (${f.pre.send})?`, () => {
+          if (!f.file) return call("mail", {act: "parents_send", sel: f.sel, kind: f.kind, text: f.text});
+          const fd = new FormData();
+          fd.append("act", "parents_send"); fd.append("sel", JSON.stringify(f.sel)); fd.append("kind", f.kind); fd.append("text", f.text);
+          fd.append("files", f.file, f.file.name);
+          return callForm("mail", fd);
+        });
+      } else if (tab === "o") {
+        if (!f.q.trim()) return toast("Напишіть питання");
+        const opts = f.own ? f.opts.split("\n").map(x => x.trim()).filter(Boolean) : [];
+        if (f.own && (opts.length < 2 || opts.length > 4)) return toast("Потрібно 2–4 варіанти, кожен з нового рядка");
+        maSend(tab, `Надіслати опитування (родин: ${f.pre.fams})?`, () => call("mail", {act: "poll_send", sel: f.sel, pz: f.pz, q: f.q, opts, dl: f.dl, own: f.date}));
+      } else {
+        if (!f.text.trim()) return toast("Напишіть текст");
+        maSend(tab, `Надіслати працівникам (${f.n} ос.)?`, () => call("mail", {act: "staff_send", who: f.who, people: f.people, kind: f.kind, text: f.text}));
+      }
+    };
   };
 }
 /* ═══════════════════════════ LIVE: 📊 Звіти (2.109.0) ═══════════════════════════
