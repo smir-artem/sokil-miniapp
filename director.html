@@ -426,7 +426,7 @@ function setHash() { const s = st.sel[st.sec]; try { history.replaceState(null, 
 /* ═══════════════════════════ МЕНЮ ═══════════════════════════ */
 const SECTIONS = [
   ["home","🏠","Головна"], ["inbox","📥","Скринька"], ["appeals","📨","Звернення"], ["members","📋","Склад ГО"],
-  ["groups","👥","Персонал"], /* 2.62.0: замість «Групи й тренери» (групи — у «📋 Склад ГО») */ ["finance","💰","Фінанси"], ["occupancy","🏟","Зайнятість"], ["newcomers","🆕","Новенькі"], ["absence","📅","Відсутності"], ["mail","📣","Розсилка"],
+  ["groups","👥","Персонал"], /* 2.62.0: замість «Групи й тренери» (групи — у «📋 Склад ГО») */ ["finance","💰","Фінанси"], ["occupancy","🏟","Зайнятість"], ["newcomers","🆕","Новенькі"], ["absence","📅","Відсутності"], ["mail","📣","Розсилка"], ["teams","⚽","Мої команди"],
   ["reports","📊","Звіти"], ["views","👁","Кабінети й демо"], ["tech","🛠","Технічне"], ["settings","🔔","Налаштування"],
 ];
 let counts = function () {
@@ -434,6 +434,14 @@ let counts = function () {
   return {inbox: open.length, late: inbox.filter(c => c.status === "late").length, appeals: appeals.filter(a => a.status === "new").length,
           newcomers: trials.filter(t => t.st === "Очікує підтвердження").length};
 };
+// 2.114.0: «⚽ Мої команди» — той самий окремий екран, що в Telegram; підпис Telegram передаємо далі, «Назад» — сюди
+function openTeams() {
+  const tg = window.Telegram && Telegram.WebApp;
+  if (!LIVE || !tg || !tg.initData) return toast("«Мої команди» відкриваються з робочого столу в Telegram");
+  location.href = new URL("teams", location.href.split(/[?#]/)[0]).href + "?from=desk#tgWebAppData=" + encodeURIComponent(tg.initData)
+    + "&tgWebAppVersion=" + encodeURIComponent(tg.version || "7.0") + "&tgWebAppPlatform=" + encodeURIComponent(tg.platform || "unknown")
+    + "&tgWebAppThemeParams=" + encodeURIComponent(JSON.stringify(tg.themeParams || {}));
+}
 function renderNav() {
   const c = counts();
   $("#nav").innerHTML = SECTIONS.map(([id, ic, t]) => {
@@ -443,7 +451,7 @@ function renderNav() {
     return `<button data-sec="${id}" class="${st.sec === id ? "on" : ""}"><span class="ic">${ic}</span>${t}${n}</button>`;
   }).join("");
   // 2.57.0: пункт меню — розділ з початку (без відкритої картки); вкладки й пошук лишаються
-  $("#nav").querySelectorAll("button").forEach(b => b.onclick = () => { st.sel[b.dataset.sec] = null; go(b.dataset.sec); });
+  $("#nav").querySelectorAll("button").forEach(b => b.onclick = () => { if (b.dataset.sec === "teams") return openTeams(); st.sel[b.dataset.sec] = null; go(b.dataset.sec); });
 }
 const LIVE_SECS = ["home", "inbox", "members", "finance", "groups", "occupancy", "tech", "newcomers", "reports", "absence", "mail", "settings"];  // справжні дані (2.102.1: + 🏟 Зайнятість)
 function go(sec, sel) { st.sec = sec; if (sel !== undefined) st.sel[sec] = sel; render(); }
