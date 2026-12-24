@@ -445,7 +445,7 @@ function renderNav() {
   // 2.57.0: пункт меню — розділ з початку (без відкритої картки); вкладки й пошук лишаються
   $("#nav").querySelectorAll("button").forEach(b => b.onclick = () => { st.sel[b.dataset.sec] = null; go(b.dataset.sec); });
 }
-const LIVE_SECS = ["home", "inbox", "members", "finance", "groups", "occupancy", "tech", "newcomers", "reports", "absence"];  // справжні дані (2.102.1: + 🏟 Зайнятість)
+const LIVE_SECS = ["home", "inbox", "members", "finance", "groups", "occupancy", "tech", "newcomers", "reports", "absence", "settings"];  // справжні дані (2.102.1: + 🏟 Зайнятість)
 function go(sec, sel) { st.sec = sec; if (sel !== undefined) st.sel[sec] = sel; render(); }
 function render() {
   renderNav();
@@ -459,7 +459,7 @@ function render() {
   (VIEWS[st.sec] || (() => c.innerHTML = ""))(c);
   const nl = c.querySelector(".pane.list"); if (nl && keep) nl.scrollTop = keep;
   if (LIVE && !LIVE_SECS.includes(st.sec))  // 2.33.0: решта розділів — поки демо (2.56.0: 📋 Склад ГО — справжні)
-    c.insertAdjacentHTML("afterbegin", `<div class="card" style="border-left:4px solid #FFEC02;margin-bottom:12px;grid-column:1/-1">🧪 <b>Демо-дані.</b> Цей розділ підключимо до справжніх даних згодом. Справжні дані зараз — у «🏠 Головна», «📥 Скринька», «📋 Склад ГО», «👥 Персонал», «💰 Фінанси», «🏟 Зайнятість», «🛠 Технічне», «🆕 Новенькі», «📅 Відсутності» і «📊 Звіти».</div>`);
+    c.insertAdjacentHTML("afterbegin", `<div class="card" style="border-left:4px solid #FFEC02;margin-bottom:12px;grid-column:1/-1">🧪 <b>Демо-дані.</b> Цей розділ підключимо до справжніх даних згодом. Справжні дані зараз — у «🏠 Головна», «📥 Скринька», «📋 Склад ГО», «👥 Персонал», «💰 Фінанси», «🏟 Зайнятість», «🛠 Технічне», «🆕 Новенькі», «📅 Відсутності», «📊 Звіти» і «🔔 Налаштування».</div>`);
   setHash();
 }
 function split(c, listHtml, detailHtml, hasSel) {
@@ -2065,6 +2065,32 @@ if (LIVE) {
       if (r.note || !r.step) toast(r.note || "✅ Виконано.");
       if (r.step) stepModal({id: (LN.card && LN.card.id) || "", rid}, r.step, after); else after();
     });
+  };
+}
+/* ═══════════════════════════ LIVE: 🔔 Мої сповіщення (2.111.0) ═══════════════════════════ */
+const NS = {data: null, loading: false};
+async function nsLoad(body) {
+  if (NS.loading) return;
+  NS.loading = true;
+  const r = await call("notify", body || {});
+  NS.loading = false; NS.data = r || NS.data || {failed: true};
+  if (r && body) toast("Збережено ✅");
+  if (st.sec === "settings") render();
+}
+if (LIVE) {
+  VIEWS.settings = c => {
+    const D = NS.data;
+    if (!D) { c.innerHTML = `<div class="empty"><b>⏳</b>Відкриваю налаштування…</div>`; nsLoad(); return; }
+    if (D.failed) { c.innerHTML = `<div class="empty"><b>⚠️</b>Не вдалося завантажити. <button class="btn sm" data-re="1">🔄 Ще раз</button></div>`; c.querySelector("[data-re]").onclick = () => { NS.data = null; render(); }; return; }
+    c.innerHTML = `<div class="grid g2"><div class="card"><h2>🔔 Мої сповіщення</h2>
+      <div class="setrow"><div>Час сповіщень<div class="muted small">Те, що надійде поза цим часом, прийде одним пакетом.</div></div></div>
+      <div class="chips" style="padding:4px 0 10px">${D.presets.map(p => `<button class="chip ${p.v === D.hours ? "on" : ""}" data-h="${p.v}">${esc(p.label)}</button>`).join("")}</div>
+      ${D.kinds.map(k => `<div class="setrow"><div>${esc(k.label)}${k.allowed ? "" : `<div class="muted small">🔒 не надано старшим тренером</div>`}</div>${k.allowed ? `<button class="switch ${k.on ? "on" : ""}" data-n="${k.k}"></button>` : ""}</div>`).join("")}
+      <p class="muted small">Повідомлення від директора й президента приходять завжди. Налаштування спільні з Telegram.</p></div>
+      <div class="card"><h2>🎨 Вигляд</h2><div class="setrow"><div>Тема</div><div class="seg" style="flex:none"><button data-th="dark">🌙 Темна</button><button data-th="light">☀️ Світла</button></div></div></div></div>`;
+    c.querySelectorAll("[data-h]").forEach(b => b.onclick = () => nsLoad({hours: b.dataset.h}));
+    c.querySelectorAll("[data-n]").forEach(b => b.onclick = () => nsLoad({toggle: b.dataset.n}));
+    c.querySelectorAll("[data-th]").forEach(b => { b.classList.toggle("on", theme() === b.dataset.th); b.onclick = () => { setTheme(b.dataset.th); render(); }; });
   };
 }
 /* ═══════════════════════════ LIVE: 📅 Відсутності (2.110.0) ═══════════════════════════
