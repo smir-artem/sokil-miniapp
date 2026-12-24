@@ -1159,6 +1159,7 @@ async function claimView(W, row, done, close) {
             b.push(`<button class="btn" data-m="amounts">✏️ Інша сума</button>`, `<button class="btn er" data-m="no">❌ Без перерахунку</button>`);
           }
           if (x.can_period) b.push(`<button class="btn" data-m="period">📅 Уточнити період</button>`);
+          (x.games || []).forEach(g => b.push(`<button class="btn" data-ng="${g.day}" data-nl="${g.label}">⚽ ${g.label} на грі не було</button>`));
         } else {
           if (x.can_supp) b.push(`<button class="btn" data-m="supp">➕ Доповнити за новою довідкою</button>`);
           if (x.can_reopen) b.push(`<button class="btn" data-a="reopen">↩️ Розглянути знову</button>`);
@@ -1175,6 +1176,9 @@ async function claimView(W, row, done, close) {
       if (q("#back")) q("#back").onclick = () => { mode = ""; draw(); };
       if (q("#goNew")) q("#goNew").onclick = async () => { const r = await call("claim", {row: x.replaced_by}); if (r) { C = r; mode = ""; draw(); } };
       W.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { mode = b.dataset.m; draw(); });
+      W.querySelectorAll("[data-ng]").forEach(b => b.onclick = () => {
+        if (confirm(`Не був(ла) на грі ${b.dataset.nl}? Відмітку «на грі» буде знято, перерахунок порахується заново.`)) act({act: "nogame", day: b.dataset.ng}, b);
+      });
       W.querySelectorAll("[data-a]").forEach(b => b.onclick = () => {
         if (b.dataset.a === "reopen" && !confirm("Повернути заявку на розгляд?")) return;
         act({act: b.dataset.a}, b);
@@ -1467,7 +1471,7 @@ if (LIVE) {
       const ms = D.members.filter(m => (q ? true : m.tab === sub) && hit(m.name, m.id, m.phone))
         .sort((a, b) => ((a.status === "Активний") === (b.status === "Активний") ? a.name.localeCompare(b.name, "uk") : a.status === "Активний" ? -1 : 1));
       list += ms.map(m => `<button class="row ${sel === "m:" + m.id ? "sel" : ""} ${m.dues > 0 ? "debt" : ""}" data-sel="m:${esc(m.id)}" style="${m.status === "Активний" ? "" : "opacity:.55"}">
-        <div class="t"><b>${esc(m.name)}</b><span class="r">${m.tg ? "📱" : "📵"} ${esc(m.id)}</span></div>
+        <div class="t"><b>${esc(m.name)}</b><span class="r">${m.tg ? "📱" : m.blk ? "🚫" : "📵"} ${esc(m.id)}</span></div>
         <div class="s">${m.tab === "other" || q ? esc(m.cat) + " · " : ""}${m.kids.length} дит.${m.fee ? " · " + fmt(m.fee) + "/міс" : ""}${m.status !== "Активний" ? " · " + esc(m.status) : ""}${m.dues > 0 ? ` · <b class="debtv">💳 борг ${fmt(m.dues)}</b>` : ""}</div></button>`).join("")
         || `<div class="empty"><b>🔍</b>Нікого не знайдено</div>`;
     } else {
@@ -1479,7 +1483,7 @@ if (LIVE) {
       const ks = src.filter(k => (!grp || k.g === grp || k.extra.includes(grp)) && (!prob || PROB.includes(k.att)) && hit(k.name, k.id, ""))
         .sort((a, b) => prob ? PROB.indexOf(a.att) - PROB.indexOf(b.att) || a.name.localeCompare(b.name, "uk") : a.name.localeCompare(b.name, "uk"));
       list += ks.map(k => `<button class="row ${sel === "k:" + k.id ? "sel" : ""} ${k.debt > 0 ? "debt" : ""}" data-sel="k:${esc(k.id)}">
-        <div class="t"><b>${PROB.includes(k.att) ? ATT[k.att][0] + " " : ""}${esc(k.name)}</b><span class="r">${(memBy(k.member) || {}).tg ? "📱" : "📵"} ${esc(k.id)}</span></div>
+        <div class="t"><b>${PROB.includes(k.att) ? ATT[k.att][0] + " " : ""}${esc(k.name)}</b><span class="r">${(memBy(k.member) || {}).tg ? "📱" : (memBy(k.member) || {}).blk ? "🚫" : "📵"} ${esc(k.id)}</span></div>
         <div class="s">${PROB.includes(k.att) && prob ? esc(k.attNote) + " · " : ""}${esc(k.g || "без групи")}${k.state !== "active" && tab !== "left" ? " · " + (KST[k.state] || [k.status])[0] : ""}${tab === "left" && k.leave ? " · вибув " + esc(k.leave) : ""}${k.debt > 0 ? ` · <b class="debtv">💳 борг ${fmt(k.debt)}</b>` : k.debt < 0 ? " · переплата " + fmt(-k.debt) : ""}</div></button>`).join("")
         || `<div class="empty"><b>🔍</b>Нікого не знайдено</div>`;
     }
@@ -1490,14 +1494,14 @@ if (LIVE) {
       det = `<div class="dhead"><div style="font-size:30px">👤</div><div><div class="ttl">${esc(m.name)}</div><div class="yline"></div></div></div>
         <dl class="meta"><dt>ID</dt><dd>${esc(m.id)} · ${esc(m.cat || "—")} · ${esc(m.status)}${m.stop ? " з " + esc(m.stop) : ""}</dd>
         <dt>Телефон</dt><dd>${tel(m.phone)}</dd>
-        <dt>Сокіл Цифровий</dt><dd>${m.tg ? "📱 підключено" : "<span class='muted'>📵 не підключено</span>"}</dd>
+        <dt>Сокіл Цифровий</dt><dd>${m.tg ? "📱 підключено" : m.blk ? "<span class='muted'>🚫 заблокував «Сокіл Цифровий»</span>" : "<span class='muted'>📵 не підключено</span>"}</dd>
         <dt>Внесок</dt><dd>${m.fee ? `<b>${fmt(m.fee)}</b> / міс` : "—"}${m.benefit ? ` · фін. підтримка ${m.benefit}%` : ""}${m.disc > 0 && !m.benefit ? ` · знижка ${m.disc}%` : ""}</dd>
         <dt>Баланс</dt><dd>${bal(m.dues)}</dd></dl>
-        <div class="actions">${m.tg ? `<button class="btn p" data-dm="1">✉️ Повідомити члену ГО</button>` : `<span class="muted small">📵 Не підключений до «Сокіл Цифровий» — повідомлення не дійде.</span>`}</div>
+        <div class="actions">${m.tg ? `<button class="btn p" data-dm="1">✉️ Повідомити члену ГО</button>` : (m.blk ? `<span class="muted small">🚫 Заблокував «Сокіл Цифровий» — повідомлення не дійде.</span>` : `<span class="muted small">📵 Не підключений до «Сокіл Цифровий» — повідомлення не дійде.</span>`)}</div>
         <h3>Діти</h3>${ks.length ? `<div style="overflow-x:auto"><table><tr><th>Дитина</th><th>Група</th><th>Статус</th><th>Документи</th><th class="num">Баланс</th></tr>
         ${ks.map(k => `<tr class="click" data-sel="k:${esc(k.id)}"><td><b>${PROB.includes(k.att) ? ATT[k.att][0] + " " : ""}${esc(k.name)}</b> <span class="muted">${esc(k.id)}</span></td><td>${esc(k.g)}</td><td>${kstBadge(k)}</td><td>${k.docs === "так" ? `<span class="badge b-ok">є</span>` : `<span class="badge b-er">немає</span>`}</td><td class="num">${bal(k.debt)}</td></tr>`).join("")}</table></div>` : `<div class="muted">Немає дітей у реєстрі</div>`}
         ${!x ? `<div class="muted small" style="margin-top:12px">⏳ Завантажую довірених осіб і звернення…</div>` : `
-        <h3>Довірені особи</h3>${x.trusted.length ? x.trusted.map(t => `<div>🤝 ${esc(t.name)} ${t.tg ? "📱" : "📵"} <span class="muted small">· ${esc(t.perms.join(", ") || "без дозволів")}</span></div>`).join("") : `<div class="muted">Немає</div>`}
+        <h3>Довірені особи</h3>${x.trusted.length ? x.trusted.map(t => `<div>🤝 ${esc(t.name)} ${t.tg ? "📱" : t.blk ? "🚫" : "📵"} <span class="muted small">· ${esc(t.perms.join(", ") || "без дозволів")}</span></div>`).join("") : `<div class="muted">Немає</div>`}
         <h3>Повідомлення від «Сокіл Цифровий»</h3>${x.dms.length ? x.dms.map(d => `<div style="margin:4px 0"><i class="muted">${esc(d.ts)}</i> — ${esc(d.text)} <span class="muted small">· ${esc(d.st)}</span></div>`).join("") : `<div class="muted">Не надсилали</div>`}
         <h3>Звернення</h3>${x.appeals.length ? x.appeals.map(a => `<div style="margin:4px 0"><a href="#" data-rid="${a.rid}">${esc(a.num)}</a> · ${esc(a.kind)} · ${esc(a.subject)} · ${esc(a.when)} ${badge(a.status)}</div>`).join("") : `<div class="muted">Немає</div>`}`}`;
     } else if (sk === "k" && kidBy(sid)) {
@@ -2130,7 +2134,7 @@ if (LIVE) {
       body = !l.length ? none(tab === "open" ? "Заяв на розгляді немає ✅" : "Погоджених хвороб ще немає")
         : `<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(360px,1fr));align-items:start;margin-top:12px"><div class="card">${l.map(x => `<button class="row ${LA.sel === x.row ? "sel" : ""}" data-row="${x.row}"><div class="t">${x.came ? "⚠️ " : ""}<b>${esc(x.child)}</b>${x.group ? " · " + esc(x.group) : ""}</div><div class="s">${x.label} · ${esc(x.period)}${x.amount ? " · " + esc(x.amount) : ""}</div></button>`).join("")}</div>
           <div class="card" id="abCard"><div class="empty"><b>📅</b>Оберіть заяву</div></div></div>`
-          + (tab === "open" && l.some(x => x.came) ? `<div class="muted small" style="margin-top:8px">⚠️ — за відмітками тренера дитина була на тренуваннях у заявлений період.</div>` : "");
+          + (tab === "open" && l.some(x => x.came) ? `<div class="muted small" style="margin-top:8px">⚠️ — дитина відмічена присутньою (тренування або гра) у заявлений період.</div>` : "");
     } else if (tab === "issues") {
       body = `<div class="muted small" style="margin-top:12px">За системою дитини не мало бути, а тренер відмітив, що прийшла.</div>`
         + (D.issues.length ? table(["Дитина", "Група", "У системі", "Прийшов(-ла)", "Тренер", "Батьки", ""], D.issues.map(x => `<tr><td class="click" data-kid="${esc(x.child_id)}"><b>${esc(x.child)}</b></td><td>${esc(x.group)}</td><td>${esc(x.kind)}</td><td>${esc(x.day)}</td><td>${esc(x.coach)}</td><td>${esc(x.answer || "—")}</td><td><button class="btn sm" data-done="${x.id}">✅ Розглянуто</button></td></tr>`).join("")) : none("Розбіжностей немає ✅"));
@@ -2802,7 +2806,7 @@ if (LIVE) {
     let list = tabsHtml + `
       <div class="chips"><button class="chip" data-sreload="1">🔄 Оновити</button></div>`;
     list += P.filter(x => (q || inTab(x)) && hit(x)).map(x => `<button class="row ${sel === x.id ? "sel" : ""}" data-ssel="${esc(x.id)}" style="${x.fired ? "opacity:.5" : ""}">
-      <div class="t"><b>${esc(x.name)}</b><span class="r">${x.tg ? "📱" : "📵"}</span></div>
+      <div class="t"><b>${esc(x.name)}</b><span class="r">${x.tg ? "📱" : x.blk ? "🚫" : "📵"}</span></div>
       <div class="s">${esc(x.pos.join(", ") || "—")}${x.groups.length ? " · " + esc([...new Set(x.groups.map(g => g.g))].join(", ")) : ""}${x.fired ? " · звільнений" : ""}</div></button>`).join("") || `<div class="empty"><b>🔍</b>Нікого не знайдено</div>`;
     let det;
     const x = P.find(y => y.id === sel);
@@ -2812,7 +2816,7 @@ if (LIVE) {
       det = `<div class="dhead"><div style="font-size:30px">${coach ? "👟" : x.mgmt ? "🏛" : "👤"}</div><div><div class="ttl">${esc(x.name)}</div><div class="yline"></div></div></div>
         <dl class="meta"><dt>Посади</dt><dd>${esc(x.pos.join(", ") || "—")}</dd><dt>Рівень</dt><dd>${esc(x.level)}</dd>
         ${x.area ? `<dt>Ділянка</dt><dd>${esc(x.area)}</dd>` : ""}<dt>Телефон</dt><dd>${tel(x.phone)}</dd>
-        <dt>Сокіл Цифровий</dt><dd>${x.tg ? "📱 підключено" : "<span class='muted'>📵 не підключено</span>"}</dd>
+        <dt>Сокіл Цифровий</dt><dd>${x.tg ? "📱 підключено" : x.blk ? "<span class='muted'>🚫 заблокував «Сокіл Цифровий»</span>" : "<span class='muted'>📵 не підключено</span>"}</dd>
         ${x.status ? `<dt>Статус</dt><dd>${esc(x.status)}</dd>` : ""}${x.note ? `<dt>Примітка</dt><dd>${esc(x.note)}</dd>` : ""}</dl>`;
       if (coach) {
         if (!x.fired) det += `<div class="actions"><button class="btn" data-cg="1">👥 Змінити групи</button>${x.pos.some(p => /старш/i.test(p)) ? "" : `<button class="btn" data-team="access" data-pid="${esc(x.id)}">🛡 Доступ</button>`}<button class="btn er" data-team="fire" data-pid="${esc(x.id)}">🚫 Звільнити</button></div>`;
@@ -3051,7 +3055,7 @@ function groupCardHtml(g, D) {
       <div class="card kpi ${G.debt ? "y" : ""}"><div class="l">Борг групи</div><div class="v">${G.debt ? fmt(G.debt) : "—"}</div></div></div>
     <div class="actions"><button class="btn" data-team="coaches" data-g="${esc(g)}">👟 Тренери групи</button><button class="btn" data-team="pull" data-g="${esc(g)}">📥 Перевести сюди дитину</button></div>
     ${!k ? `<div class="muted small" style="margin-top:12px">⏳ Завантажую тренерів і розклад…</div>` : `
-    <h3>Тренери</h3>${k.coaches.length ? k.coaches.map(x => `<div style="margin:3px 0">👟 <b>${esc(x.name)}</b> <span class="muted small">· ${esc(x.role)} ${x.tg ? "📱" : "📵"}</span></div>`).join("") : `<div class="muted">⚠️ Тренера не закріплено</div>`}
+    <h3>Тренери</h3>${k.coaches.length ? k.coaches.map(x => `<div style="margin:3px 0">👟 <b>${esc(x.name)}</b> <span class="muted small">· ${esc(x.role)} ${x.tg ? "📱" : x.blk ? "🚫" : "📵"}</span></div>`).join("") : `<div class="muted">⚠️ Тренера не закріплено</div>`}
     ${k.subs.length ? `<h3>🔄 На заміну</h3>${k.subs.map(s => `<div>${esc(s.name)} · ${esc(s.from.split("-").reverse().join("."))}–${esc(s.to.split("-").reverse().join("."))}</div>`).join("")}` : ""}
     <h3>Розклад на 7 днів</h3>${k.week === null ? `<div class="muted">Календар зараз недоступний</div>` : k.week.length ? k.week.map(e => `<div class="ev"><span class="tm">${esc(e.d)}</span><span>${e.kind === "game" ? "🏟" : "⚽"} ${esc(e.t)} · ${esc(e.title)}</span><span class="muted">${esc(e.where)}</span></div>`).join("") : `<div class="muted">Подій немає</div>`}`}
     <p class="muted small" style="margin-top:12px">Діти групи — зліва. Натисніть дитину — її картка.</p>`;
